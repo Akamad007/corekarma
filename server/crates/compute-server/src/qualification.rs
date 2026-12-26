@@ -6056,7 +6056,15 @@ async fn check_schedule_history(app: &App, tenant: Uuid, other: Uuid, job: JobDe
         .bind(base)
         .execute(&app.pg)
         .await?;
-    tokio::try_join!(db::tick(app), db::tick(app))?;
+    // Poll each sweep in its own task, as the coordinator does, to keep the
+    // sweep's stack use separate from this debug-build fixture.
+    let start_sweep = || {
+        let app = app.clone();
+        tokio::spawn(async move { db::tick(&app).await })
+    };
+    let (first_sweep, second_sweep) = tokio::try_join!(start_sweep(), start_sweep())?;
+    first_sweep?;
+    second_sweep?;
     let queued: Uuid = sqlx::query_scalar(
         "SELECT j.id FROM jobs j JOIN occurrences o ON o.id=j.occurrence
          WHERE o.schedule_id=$1 AND o.scheduled_for=$2",
