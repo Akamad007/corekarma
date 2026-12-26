@@ -20,7 +20,7 @@ cargo metadata --locked "$role_features" --format-version 1 --filter-platform "$
 python3 scripts/clean-cargo-paths.py /tmp/client-metadata.json --target "$target"
 env "CC_$cc_target=musl-gcc" "AR_$cc_target=ar" "CARGO_TARGET_${link_target}_LINKER=musl-gcc" \
   cargo rustc --locked --release "$role_features" -p compute-client --bin "$binary" --target "$target" \
-  --message-format=json-render-diagnostics -- -C link-self-contained=no -L native=/opt/compute-pool-rust-unwind > /tmp/client-build.jsonl
+    --message-format=json-render-diagnostics -- -C link-self-contained=yes -C link-arg=-Wl,--no-dynamic-linker > /tmp/client-build.jsonl
 artifact="target/$target/release/$binary"
 set -- --notice musl-COPYRIGHT=/usr/share/doc/musl/copyright
 install -D -m 0755 "$artifact" "/out/$binary"

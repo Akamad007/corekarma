@@ -25,7 +25,7 @@ RUN --mount=type=cache,id=compute-pool-server-registry,target=/usr/local/cargo/r
     && cargo clean --locked --release --target "$target" -p compute-server -p compute-protocol \
     && env "CC_$cc_target=musl-gcc" "AR_$cc_target=ar" "$linker_var=musl-gcc" \
       cargo rustc --locked --release --target "$target" -p compute-server --bin compute-server \
-      --message-format=json-render-diagnostics -- -C link-self-contained=no -L native=/opt/compute-pool-rust-unwind \
+        --message-format=json-render-diagnostics -- -C link-self-contained=yes -C link-arg=-Wl,--no-dynamic-linker \
       > /tmp/build.jsonl \
     && install -D -m 0755 "target/$target/release/compute-server" /out/rootfs/usr/local/bin/compute-server \
     && readelf -lW /out/rootfs/usr/local/bin/compute-server > /tmp/program.txt \
