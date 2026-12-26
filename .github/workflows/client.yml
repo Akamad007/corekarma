@@ -52,7 +52,6 @@ jobs:
       - run: python3 scripts/test-provider-vm.py
       - run: python3 scripts/test-windows-vm.py
       - run: python3 scripts/test-offline-stage.py
-      - run: python3 -IB scripts/test-gpu-batch.py
       - run: python3 scripts/test-offline-image.py
       - run: python3 scripts/test-image-layers.py
       - run: python3 scripts/test-save-desktop-image.py

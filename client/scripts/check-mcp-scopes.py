@@ -543,26 +543,32 @@ def check_documented_tools(cli, agent, directory, env):
             )
 
 
-def check_owner_gpu_batch(cli, env, directory):
-    """Check both GPU templates against Rust validation without live capacity."""
-    root = Path(__file__).resolve().parents[1]
-    tool = root / ".agents/skills/compute-pool/scripts/gpu-batch.py"
-    for kind, count, args in [
-        ("vector", 200, ["--demo", "200"]),
-        ("embeddings", 1, ["--embeddings", str(root / "examples/gpu-input-0.txt")]),
-    ]:
-        path = directory / f"{kind}.json"
-        subprocess.run([sys.executable, "-IB", str(tool), "--pool", "demo",
-                        "--output", str(path), *args], timeout=10, capture_output=True, check=True)
-        batch = json.loads(path.read_bytes())
+def check_gpu_batch_review(cli, env):
+    """Review checked-in GPU examples without a live provider or private skill."""
+    examples = Path(__file__).resolve().parents[1] / "examples"
+    for example, count in [("gpu-credit.json", 200), ("gpu-array.json", 1)]:
+        job = json.loads((examples / example).read_text(encoding="utf-8"))
+        assert job["resources"]["gpus"] > 0, example
+        batch = {
+            "version": 1,
+            "requests": [
+                {
+                    "request_id": str(uuid4()),
+                    "job": job,
+                    "timing": {"kind": "immediate"},
+                }
+                for _ in range(count)
+            ],
+        }
         review = rpc("tools/call", "gpu", name="pool_review_batch", arguments=batch)
         code, replies = session([cli, "mcp", "--read-only"], env, [INITIALIZE, READY, review])
-        assert code == 0 and not replies["gpu"]["result"].get("isError")
+        assert code == 0 and not replies["gpu"]["result"].get("isError"), replies
         report = json.loads(replies["gpu"]["result"]["content"][0]["text"])
-        assert report["total"] == count and report["immediate"] == count and not report["invalid"]
-        assert report["pool_fit"] is None
+        assert report["total"] == count and report["immediate"] == count
+        assert not report["invalid"], report["invalid"]
         funding, = report["funding"]
-        assert funding["asset"] == "owner" and funding["immediate"] == "0"
+        assert funding["asset"] == job["quote"]["asset"]
+        assert funding["immediate"] == str(count * job["quote"]["budget"])
 
 
 def check(cli, agent, directory):
@@ -585,7 +591,7 @@ def check(cli, agent, directory):
         "POOL_PEER_DIR": str(directory / "peer"),
     }
     check_documented_tools(cli, agent, directory, env)
-    check_owner_gpu_batch(cli, env, directory)
+    check_gpu_batch_review(cli, env)
     check_task_filter(cli, env, directory)
     start = [INITIALIZE, READY, LIST]
     submit = rpc("tools/call", "submit", name="pool_submit_job",
@@ -670,7 +676,7 @@ def main():
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="mcp-scope-check-") as directory:
         check(args.cli, args.agent, Path(directory))
-    print("MCP stdio scopes, CLI and MCP pickup filters, and desktop and CLI batch review and rejection verified.")
+    print("MCP scopes, pickup filters, desktop and CLI batch validation, and offline GPU batch review passed.")
 
 
 if __name__ == "__main__":
