@@ -209,7 +209,6 @@ impl Quote {
     }
 
     /// Conservative hold for a single-task job.
-
     pub fn attempt_maximum(&self, r: &Resources, timeout_s: u32) -> Result<AttemptMaximum> {
         self.maximum_for(r, timeout_s, self.credit_share(0, 1).as_ref())
     }

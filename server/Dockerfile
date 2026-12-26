@@ -1,14 +1,19 @@
-FROM rust:1.95.0-bookworm@sha256:6258907abe69656e41cd992e0b705cdcfabcbbe3db374f92ed2d47121282d4a1 AS toolchain
+FROM rust:1.95.0-bookworm@sha256:6258907abe69656e41cd992e0b705cdcfabcbbe3db374f92ed2d47121282d4a1 AS base
 WORKDIR /src
 ENV RUSTUP_TOOLCHAIN=1.95.0
+
+FROM base AS toolchain
 COPY deploy/musl-packages.sha256 deploy/
 COPY scripts/install-static-toolchain.sh scripts/
 RUN sh scripts/install-static-toolchain.sh
 
-FROM toolchain AS build
+FROM base AS source
 ARG POOL_SOURCE_SHA256
 COPY . .
 RUN --network=none python3 scripts/build_inputs.py --check-context --expect "$POOL_SOURCE_SHA256"
+
+FROM toolchain AS build
+COPY --from=source /src/ /src/
 ARG CARGO_BUILD_JOBS=2
 # Precreate Docker's init and secret mount parents for strict runtime umasks.
 RUN --mount=type=cache,id=compute-pool-server-registry,target=/usr/local/cargo/registry,sharing=locked \

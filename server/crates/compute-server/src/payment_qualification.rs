@@ -298,9 +298,10 @@ async fn checkout_and_connect_bind_the_returned_link_after_network_io() -> Resul
     );
     assert!(billing::audit_payment_ledger(&a.pg).await?.is_empty());
     let refund = Uuid::new_v4();
-    ops::refund(State(a.clone()), h.clone(), request(refund, 25, Some(paid)))
+    let Json(queued) = ops::refund(State(a.clone()), h.clone(), request(refund, 25, Some(paid)))
         .await
         .unwrap();
+    assert_eq!(queued, json!({"operation": refund, "mode": "test"}));
     assert!(billing::audit_payment_ledger(&a.pg).await?.is_empty());
     // Bind the result to the payment intent the checkout webhook actually credited.
     let intent: String = sqlx::query_scalar("SELECT payment_intent FROM purchases WHERE id=$1")
