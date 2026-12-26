@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="en" data-theme="royal-blue"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>CoreKarma Hub | Pool console</title><link rel="stylesheet" href="/console.css"><script src="/schedule-timing.js" defer></script><script src="/attempt-activity.js" defer></script><script src="/machine-directory.js" defer></script><script src="/job-copy-history.js" defer></script><script src="/workspace.js" defer></script><script src="/console.js" defer></script></head>
+<body><a class="skip" href="#main-content">Skip to main content</a>
+<header class="masthead">
+  <div class="brand"><span class="mark" aria-hidden="true"></span>CoreKarma Hub</div>
+  <span class="product-label" id="console-label">Pool console</span>
+  <div id="session-actions" class="session-actions" hidden>
+    <p id="identity"></p><button id="show-tour" class="secondary" aria-controls="workspace-tour" aria-expanded="false">Workspace tour</button>
+  <button id="browser-sessions-open" type="button" class="secondary" aria-haspopup="dialog" aria-controls="browser-sessions" hidden>Browser sessions</button>
+    <button id="refresh" class="secondary">Refresh data</button><button id="logout" class="secondary">Sign out</button>
+  </div>
+</header>
+<dialog id="browser-sessions" aria-labelledby="browser-sessions-title" aria-describedby="browser-sessions-help">
+  <div class="session-bar">
+    <h2 id="browser-sessions-title">Browser sessions</h2>
+    <button id="browser-sessions-close" type="button" class="secondary" autofocus>Close</button>
+  </div>
+  <div class="session-content">
+    <p id="browser-sessions-help">Revoking a session signs out every tab using it on the next request. Choose <strong>Sign out</strong> to end this session.</p>
+    <p>Client tokens stay active. Revoke a lost token separately.</p>
+    <div class="session-bar">
+      <p id="browser-sessions-feedback" role="status" tabindex="-1"></p>
+      <button id="browser-sessions-refresh" type="button" class="secondary">Refresh sessions</button>
+    </div>
+    <ul id="browser-sessions-list" aria-label="Your active browser sessions"></ul>
+  </div>
+</dialog>
+<main id="main-content" tabindex="-1">
+<div id="workspace-tour" tabindex="-1" hidden></div>
+<div id="signin" class="entry-layout">
+    <section class="entry-intro" id="console-intro" aria-labelledby="intro-title">
+    <h1 id="intro-title">Give compute. Get compute.</h1>
+    <p>Run approved workloads, share resources, and track jobs from submission to verified results.</p>
+    <a class="entry-jump" href="#sign-in-form">Go to sign-in</a>
+    <dl class="entry-details">
+      <div><dt>Run a job</dt><dd>Choose an approved workload in the client and collect the result from the provider.</dd></div>
+      <div><dt>Operate a pool</dt><dd>Manage customer access, review workloads, and trace usage and transfers.</dd></div>
+    </dl>
+  </section>
+  <section id="sign-in-form" class="entry-card" aria-labelledby="auth-title" tabindex="-1">
+    <div id="auth-root">
+      <h2 id="auth-title">Sign in</h2>
+      <p id="auth-loading" class="feedback" role="status">Checking pool access…</p>
+      <a id="auth-reload" href="/" hidden>Reload the console</a>
+    </div>
+</section></div>
+<section id="workspace" tabindex="-1" hidden>
+<div id="customer-overview" hidden>
+<div id="member-workspace" hidden></div>
+<div id="member-settings">
+<section class="panel account-intro" id="desktop" aria-labelledby="client-access-title" hidden>
+  <h3 id="client-access-title">Connect a client or MCP host</h3>
+  <p>Launch the installed client using the kit from your pool operator. For job submission, choose <strong>Submit and manage jobs</strong>. Enter the client token, this pool address, and its public CA certificate in the app. The token expires after one hour.</p>
+  <div class="client-access-controls">
+    <label for="client-token-access">Client access
+      <select id="client-token-access">
+        <option value="read_only">Monitor jobs and usage</option>
+        <option value="work">Submit and manage jobs</option>
+      </select>
+    </label>
+    <button id="issue-client-token">Generate client token</button>
+  </div>
+  <div id="client-credential" hidden>
+    <label for="client-token">Client token</label>
+      <div class="client-access-controls">
+        <input id="client-token" readonly autocomplete="off" spellcheck="false" aria-describedby="client-token-expiry">
+        <button type="button" id="hide-client-token" class="secondary">Hide token</button>
+      </div>
+    <p id="client-token-expiry" role="status"></p>
+  </div>
+    <section class="client-token-inventory" aria-labelledby="client-tokens-title">
+      <div class="toolbar">
+        <h4 id="client-tokens-title">Active client tokens</h4>
+        <button type="button" id="refresh-client-tokens" class="secondary">Refresh tokens</button>
+      </div>
+      <p class="subtle">Use the ID to identify a token. Revoking it disconnects any tools using it on their next request. Other tokens keep working.</p>
+      <p id="client-token-feedback" class="feedback" role="status"></p>
+      <p id="client-tokens-summary" role="status"></p>
+      <ul id="client-tokens" aria-labelledby="client-tokens-title"></ul>
+    </section>
+</section>
+<div class="panel"><h2>Recent jobs</h2><div id="jobs" class="table-wrap"></div></div>
+<div class="panel" id="audit-provider-overview" hidden><h2>Recent machine check-ins</h2><div id="nodes" class="table-wrap"></div></div>
+<div class="panel"><h2>Account balances</h2><div id="wallets" class="table-wrap"></div></div>
+</div>
+</div>
+<div id="administration" hidden>
+<div class="navigation-shell">
+  <button type="button" class="navigation-toggle secondary" aria-expanded="false" aria-controls="admin-navigation">Administration menu</button>
+  <nav aria-label="Administration" class="admin-nav" id="admin-navigation">
+    <div class="nav-group" role="group" aria-labelledby="admin-access-nav">
+      <p class="nav-label" id="admin-access-nav">Access</p>
+      <button type="button" class="secondary" data-admin-page="customers" aria-current="page">Customers</button>
+      <button type="button" class="secondary" data-admin-page="invitations">Invitations</button>
+    </div>
+    <div class="nav-group" role="group" aria-labelledby="admin-operations-nav">
+      <p class="nav-label" id="admin-operations-nav">Operations</p>
+      <button type="button" class="secondary" data-admin-page="capacity">Fleet</button>
+      <button type="button" class="secondary" data-admin-page="catalog">Workloads</button>
+      <button type="button" class="secondary" data-admin-page="jobs">Jobs</button>
+      <button type="button" class="secondary" data-admin-page="transfers">Peer transfers</button>
+    </div>
+    <div class="nav-group" role="group" aria-labelledby="admin-records-nav">
+      <p class="nav-label" id="admin-records-nav">Records</p>
+      <button type="button" class="secondary" data-admin-page="audit">Audit log</button>
+      <button type="button" class="secondary" data-admin-page="billing">Billing</button>
+      <button type="button" class="secondary" data-admin-page="database" id="database-nav" hidden>Database</button>
+      <a id="admin-database-login" href="/admin#database" hidden>Database sign-in</a>
+    </div>
+  </nav>
+</div>
+<div class="admin-content">
+<div class="toolbar page-heading">
+  <div><h1 id="page-title" tabindex="-1">Customers</h1><p id="section-description" class="section-description"></p></div>
+  <button type="button" id="open-invitations">Invite a customer</button>
+</div>
+<div id="customer-summary" class="metrics summary-metrics" aria-label="Pool customer totals" hidden></div>
+<section class="panel" id="catalog-upload" aria-labelledby="catalog-upload-title" hidden>
+  <h2 id="catalog-upload-title">Verify a signed workload review</h2>
+  <p>Upload the review file signed by an approved publisher.</p>
+  <div class="catalog-upload-controls">
+    <input id="catalog-file" type="file" accept=".json,application/json" aria-label="Signed workload review">
+    <button id="catalog-preview" type="button">Verify signature</button>
+  </div>
+</section>
+<section class="panel" id="catalog-detail" aria-labelledby="catalog-detail-title" hidden>
+  <div class="toolbar"><h2 id="catalog-detail-title">Signed review</h2><button id="close-catalog-detail" type="button" class="secondary">Close</button></div>
+  <p id="catalog-detail-status" class="subtle"></p>
+  <dl id="catalog-evidence" class="catalog-evidence"></dl>
+  <button id="catalog-publish" type="button" hidden>Publish workload version</button>
+</section>
+<div id="capacity-summary" class="panel" hidden>
+    <div class="toolbar">
+      <h2>Capacity by resource</h2>
+      <p id="capacity-sample" class="subtle"></p>
+    </div>
+  <div id="capacity-totals" class="metrics"></div>
+<details class="capacity-reservation-details">
+  <summary>Resource reservations</summary>
+      <p class="subtle">These totals cover the selected fleet. Job matching also checks local permissions, runtime support, and free resources.</p>
+  <div id="capacity-reservations" class="table-wrap"></div>
+</details>
+</div>
+<div id="admin-invitations" hidden></div>
+<div id="admin-database" hidden></div>
+<div class="panel" id="admin-record-panel">
+  <div class="toolbar">
+      <h2 id="record-title" tabindex="-1">Customer accounts</h2>
+      <div class="record-controls" id="record-controls" hidden><label for="record-kind">Record type</label><select id="record-kind"></select></div>
+      <div id="fleet-controls" class="record-controls" hidden>
+        <label for="fleet-state">Fleet filter</label>
+        <select id="fleet-state">
+          <option value="">All machines</option>
+          <option value="offering">Offering to pools</option>
+          <option value="offline">Offline or never connected</option>
+          <option value="restricted">Sharing unavailable</option>
+          <option value="reserved">With reservations</option>
+          <option value="revoked">Revoked access</option>
+        </select>
+      </div>
+    </div>
+    <form id="fleet-search" class="filters" hidden>
+      <label for="fleet-query">Find a machine</label>
+      <input type="search" id="fleet-query" maxlength="128" placeholder="Machine name, ID, or customer">
+      <button type="submit" class="secondary">Search</button>
+      <button type="button" class="secondary" id="fleet-clear-query">Clear</button>
+    </form>
+    <form id="record-search" class="filters" hidden>
+  <label for="record-query" id="record-query-label">Search customers</label><input id="record-query" type="search" maxlength="128" placeholder="Username or account ID">
+  <label id="role-filter" for="record-role">Role</label><select id="record-role"><option value="">All roles</option><option value="consumer">Customer</option><option value="account">Account</option><option value="admin">Administrator</option></select>
+  <label id="access-filter" for="record-access">Access</label><select id="record-access"><option value="">Any status</option><option value="false">Active</option><option value="true">Suspended</option></select>
+  <button type="submit">Apply filters</button><button type="button" id="clear-record-search" class="secondary">Clear filters</button>
+</form>
+<div id="record-context" class="record-context" hidden><p id="record-context-label"></p><div class="record-context-actions">
+  <button type="button" id="return-to-customer" class="secondary" hidden>Back to customer</button>
+  <button type="button" id="clear-context" class="secondary">Show all</button>
+</div></div>
+<p id="record-count" class="subtle" aria-live="polite"></p><div id="records" class="table-wrap"></div><nav class="pages" aria-label="Record pages"><button id="previous-records" class="secondary" hidden>Previous page</button><button id="next-records" class="secondary" hidden>Next page</button></nav>
+</div>
+<section id="record-detail" class="panel" aria-labelledby="record-detail-title" hidden>
+  <div class="toolbar"><h2 id="record-detail-title" tabindex="-1">Record details</h2><button id="close-record-detail" class="secondary" type="button">Close details</button></div>
+          <section id="job-investigation" aria-labelledby="investigation-title" hidden>
+            <div class="toolbar"><div><h3 id="investigation-title" tabindex="-1">Attempt history</h3><p id="investigation-summary" class="subtle"></p></div><button type="button" id="investigation-refresh" class="secondary">Refresh investigation</button></div>
+            <p id="investigation-status" role="status"></p>
+            <div id="investigation-content" hidden>
+              <div class="investigation-picker"><label for="investigation-attempt">Attempt to inspect</label><select id="investigation-attempt"></select></div>
+              <div id="investigation-facts" class="investigation-facts"></div>
+              <nav id="investigation-pages" class="pages" aria-label="Attempt pages"></nav>
+            </div>
+          </section>
+    <section id="machine-investigation" aria-labelledby="machine-investigation-title" hidden>
+      <h3 id="machine-investigation-title">Availability snapshot</h3>
+      <p id="machine-next-step" class="machine-next-step"></p>
+      <div id="machine-actions" class="catalog-row-actions"></div>
+      <div id="machine-facts" class="investigation-facts"></div>
+    </section>
+    <details id="record-raw-details" open><summary>Record fields</summary><dl id="record-detail-data" class="catalog-evidence"></dl></details>
+          <div id="record-detail-links" class="catalog-row-actions"></div>
+</section>
+<section id="customer-audit" class="panel" aria-labelledby="customer-audit-title" hidden>
+  <div class="toolbar"><div><h2 id="customer-audit-title" tabindex="-1">Customer overview</h2><p id="customer-audit-id" class="subtle"></p></div>
+    <button id="close-customer-audit" class="secondary" type="button">Close customer overview</button>
+  </div>
+          <div id="customer-links" class="catalog-row-actions"></div>
+          <h3>Recent jobs needing attention</h3><div id="customer-job-attention" class="customer-job-attention"></div>
+  <div id="customer-access-panel"></div>
+  <section aria-labelledby="audit-capacity-title" class="customer-capacity">
+    <div class="toolbar"><h3 id="audit-capacity-title">Customer machines</h3><div id="audit-capacity-actions"></div></div>
+    <p id="audit-capacity-sample" class="subtle"></p>
+    <div id="audit-capacity" class="metrics"></div>
+  </section>
+  <h3 id="audit-usage-title">Usage and settlements</h3>
+  <section id="audit-usage-detail" class="usage-details investigation-facts" aria-labelledby="audit-usage-detail-title" hidden></section>
+  <div id="audit-usage" class="table-wrap stacked-table"></div>
+  <nav id="audit-usage-pages" aria-label="Customer usage pages"></nav>
+</section>
+<details id="operator-guide" class="panel" hidden>
+  <summary>Get started as an operator</summary>
+  <div class="guide-grid">
+    <section><h3>Review customer access</h3><p>Open a customer to review capacity, job history and usage.</p></section>
+    <section><h3>Check provider capacity</h3><p>See which providers are online and what is already reserved.</p><button type="button" id="guide-capacity" class="secondary">View pool capacity</button></section>
+    <section><h3>Review workloads</h3><p>Verify a signed review before making a version available to customers.</p><button type="button" id="guide-workloads" class="secondary">View workloads</button></section>
+  </div>
+</details>
+</div></div></section>
+<p id="feedback" class="feedback" role="status" aria-live="polite"></p></main></body></html>

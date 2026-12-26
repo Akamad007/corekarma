@@ -1,0 +1,151 @@
+name: Offline image qualification
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Private LAN kit assembly or disposable hosted image checks
+        type: choice
+        default: private-lan
+        options: [private-lan, hosted-smoke-only]
+
+permissions:
+  contents: read
+
+# Offline images use fixed local tags and the pairing UI uses loopback port 8787.
+concurrency:
+  group: offline-image-qualification-${{ inputs.mode }}
+  cancel-in-progress: false
+
+env:
+  POOL_OFFLINE_RELEASE_ROOT: ${{ vars.POOL_OFFLINE_RELEASE_ROOT }}
+
+defaults:
+  run:
+    working-directory: client
+
+jobs:
+  prepare:
+    if: inputs.mode == 'hosted-smoke-only' || github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ${{ fromJSON(inputs.mode == 'private-lan' && '["self-hosted","linux","x64","compute-pool-offline-release"]' || '["ubuntu-24.04"]') }}
+    outputs:
+      stage: ${{ steps.reserve.outputs.stage }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          persist-credentials: false
+      - run: python3 scripts/test-offline-stage.py
+      - run: python3 scripts/test-save-desktop-image.py
+      - uses: ./client/.github/actions/check-frontend
+      - id: reserve
+        if: inputs.mode == 'private-lan'
+        run: |
+          stage="$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$GITHUB_SHA"
+          python3 scripts/offline-stage.py create "$stage" >/dev/null
+          echo "stage=$stage" >> "$GITHUB_OUTPUT"
+
+  native:
+    needs: prepare
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            private: '["self-hosted","linux","x64","compute-pool-offline-release"]'
+            hosted: '["ubuntu-24.04"]'
+          - arch: arm64
+            private: '["self-hosted","linux","arm64","compute-pool-offline-release"]'
+            hosted: '["ubuntu-24.04-arm"]'
+    runs-on: ${{ fromJSON(inputs.mode == 'private-lan' && matrix.private || matrix.hosted) }}
+    timeout-minutes: 90
+    env:
+      POOL_EXPECTED_BUILD_ARCH: ${{ matrix.arch }}
+      STAGE_ID: ${{ needs.prepare.outputs.stage }}
+      QUALIFICATION_MODE: ${{ inputs.mode }}
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          persist-credentials: false
+      - name: Build and launch native images
+        run: |
+          if [ "$QUALIFICATION_MODE" = private-lan ]; then
+            output=$(python3 scripts/offline-stage.py path "$STAGE_ID")
+          else
+            output=$RUNNER_TEMP
+          fi
+          sh scripts/build-offline-image.sh desktop "$output/images"
+          arch="$POOL_EXPECTED_BUILD_ARCH"
+          sh scripts/build-offline-image.sh provider "$output/images"
+          kit="$output/compute-pool-provider-linux-$arch.tar.gz"
+          digest=$(python3 scripts/package-provider-kit.py --arch "$arch" "$output/images/provider-linux-$arch.tar.gz" "$kit")
+          COMPUTE_POOL_DISPOSABLE=yes sh scripts/check-provider-kit.sh "$kit" "$digest"
+          printf 'Provider helper staging passed on Linux %s at `%s`. Kit SHA-256: `%s`.\n' \
+            "$arch" "$GITHUB_SHA" "$digest" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Cold-install the native desktop ZIP on the disposable hosted runner
+        if: inputs.mode == 'hosted-smoke-only'
+        run: |
+          . ./docker-local.sh
+          arch="$POOL_EXPECTED_BUILD_ARCH"
+          kit="$RUNNER_TEMP/compute-pool-desktop-$arch.zip"
+          python3 scripts/package-desktop-kit.py --arch "$arch" --images "$RUNNER_TEMP/images" "$kit"
+          digest=$(sha256sum "$kit" | cut -d' ' -f1)
+          tag="compute-pool-client:offline-$arch"
+          local_docker image rm "$tag"
+          COMPUTE_POOL_DISPOSABLE=yes sh scripts/check-desktop-kit.sh "$kit" "$digest" --match-checkout --require-cold-image
+          printf 'Desktop cold install, unlock and restart passed on Linux %s. ZIP SHA-256: `%s`.\n' \
+            "$arch" "$digest" >> "$GITHUB_STEP_SUMMARY"
+  assemble:
+    if: inputs.mode == 'private-lan'
+    needs: [prepare, native]
+    runs-on: [self-hosted, linux, x64, compute-pool-offline-release]
+    timeout-minutes: 10
+    env:
+      STAGE_ID: ${{ needs.prepare.outputs.stage }}
+    outputs:
+      kit_sha256: ${{ steps.package.outputs.kit_sha256 }}
+      amd64_kit_sha256: ${{ steps.package.outputs.amd64_kit_sha256 }}
+      arm64_kit_sha256: ${{ steps.package.outputs.arm64_kit_sha256 }}
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          persist-credentials: false
+      - id: package
+        run: |
+          output=$(python3 scripts/offline-stage.py path "$STAGE_ID")
+          kit="$output/compute-pool-desktop.zip"
+          python3 scripts/package-desktop-kit.py --images "$output/images" "$kit"
+          echo "kit_sha256=$(sha256sum < "$kit" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          for arch in amd64 arm64; do
+            kit="$output/compute-pool-desktop-$arch.zip"
+            python3 scripts/package-desktop-kit.py --arch "$arch" --images "$output/images" "$kit"
+            echo "${arch}_kit_sha256=$(sha256sum < "$kit" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          done
+
+  launch:
+    needs: [prepare, assemble]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {runner: x64, arch: amd64, digest_output: amd64_kit_sha256}
+          - {runner: arm64, arch: arm64, digest_output: arm64_kit_sha256}
+    runs-on: [self-hosted, linux, "${{ matrix.runner }}", compute-pool-offline-release]
+    timeout-minutes: 10
+    env:
+      COMPUTE_POOL_DISPOSABLE: 'yes'
+      STAGE_ID: ${{ needs.prepare.outputs.stage }}
+      EXPECTED_KIT_SHA256: ${{ needs.assemble.outputs.kit_sha256 }}
+      EXPECTED_NATIVE_KIT_SHA256: ${{ needs.assemble.outputs[matrix.digest_output] }}
+      POOL_EXPECTED_BUILD_ARCH: ${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          persist-credentials: false
+      - name: Start the packaged desktop and verify the pairing page locally
+        run: |
+          output=$(python3 scripts/offline-stage.py path "$STAGE_ID")
+          sh scripts/check-desktop-kit.sh "$output/compute-pool-desktop.zip" "$EXPECTED_KIT_SHA256" --match-checkout
+          sh scripts/check-desktop-kit.sh "$output/compute-pool-desktop-$POOL_EXPECTED_BUILD_ARCH.zip" "$EXPECTED_NATIVE_KIT_SHA256" --match-checkout
+          printf 'Desktop launcher and session checks passed on Linux `%s` with the image cache allowed. Universal SHA-256: `%s`. Single-architecture SHA-256: `%s`.\n' \
+            "$POOL_EXPECTED_BUILD_ARCH" "$EXPECTED_KIT_SHA256" "$EXPECTED_NATIVE_KIT_SHA256" >> "$GITHUB_STEP_SUMMARY"

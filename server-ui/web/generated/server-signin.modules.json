@@ -1,0 +1,20 @@
+{
+  "sha256": "f2636c806384ab1cfaa86829cdd08d007dcf642846069d238ebca285727ce452",
+  "packages": [
+    {
+      "name": "react-dom",
+      "version": "19.3.1",
+      "license": "MIT"
+    },
+    {
+      "name": "react",
+      "version": "19.3.1",
+      "license": "MIT"
+    },
+    {
+      "name": "scheduler",
+      "version": "0.28.0",
+      "license": "MIT"
+    }
+  ]
+}

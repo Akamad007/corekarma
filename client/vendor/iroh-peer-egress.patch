@@ -1,0 +1,247 @@
+--- a/src/endpoint.rs
++++ b/src/endpoint.rs
+@@ -121,6 +121,19 @@
+ use crate::socket::transports::TransportConfig;
+ pub use crate::{net_report::NetReportConfig, portmapper::PortmapperConfig};
+ 
++/// Local policy checked at the final peer transmit boundary. When installed,
++/// custom transports are closed. Locally configured infrastructure probes are separate.
++pub trait PeerEgress: std::fmt::Debug + Send + Sync + 'static {
++    /// Supplies the current on-link prefixes. An empty list signals unavailable topology.
++    fn update_on_link(&self, prefixes: Vec<ipnet::IpNet>);
++    /// Whether to share this local candidate with other endpoints.
++    fn advertises_ip(&self, local: &SocketAddr) -> bool;
++    /// Whether a peer packet can be sent to this UDP destination.
++    fn permits_ip(&self, remote: &SocketAddr) -> bool;
++    /// Whether a peer packet can be queued for this relay.
++    fn permits_relay(&self, url: &RelayUrl) -> bool;
++}
++
+ /// Builder for [`Endpoint`].
+ ///
+ /// By default the endpoint will generate a new random [`SecretKey`], which will result in a
+@@ -138,6 +151,7 @@
+     /// Default address filter applied to all address lookup services added via
+     /// [`Builder::address_lookup`].
+     addr_filter: Option<AddrFilter>,
++    peer_egress: Option<Arc<dyn PeerEgress>>,
+     proxy_url: Option<Url>,
+     ca_tls_config: Option<CaTlsConfig>,
+     #[cfg(not(wasm_browser))]
+@@ -206,6 +220,7 @@
+             address_lookup: Default::default(),
+             address_lookup_user_data: Default::default(),
+             addr_filter: None,
++            peer_egress: None,
+             proxy_url: None,
+             ca_tls_config: None,
+             #[cfg(not(wasm_browser))]
+@@ -270,6 +285,7 @@
+ 
+         let sock_opts = socket::Options {
+             transports: self.transports,
++            peer_egress: self.peer_egress,
+             secret_key,
+             address_lookup_user_data: self.address_lookup_user_data,
+             proxy_url: self.proxy_url,
+@@ -625,6 +641,13 @@
+     /// [`AddressLookupServices`]: crate::address_lookup::AddressLookupServices
+     pub fn addr_filter(mut self, filter: AddrFilter) -> Self {
+         self.addr_filter = Some(filter);
++        self
++    }
++
++    /// Sets a local guard on every peer datagram immediately before transport selection.
++    /// Denied routes are dropped, including probing and retransmitting on learned paths.
++    pub fn peer_egress(mut self, filter: Arc<dyn PeerEgress>) -> Self {
++        self.peer_egress = Some(filter);
+         self
+     }
+ 
+--- a/src/socket.rs
++++ b/src/socket.rs
+@@ -160,6 +160,7 @@
+ /// Contains options for `Socket::listen`.
+ #[derive(derive_more::Debug)]
+ pub(crate) struct Options {
++    pub(crate) peer_egress: Option<Arc<dyn crate::endpoint::PeerEgress>>,
+     /// The configuration for the different transports.
+     pub(crate) transports: Vec<TransportConfig>,
+ 
+@@ -334,6 +335,7 @@
+ /// possible.
+ #[derive(Debug)]
+ pub(crate) struct Socket {
++    peer_egress: Option<Arc<dyn crate::endpoint::PeerEgress>>,
+     /// Read-only view of the per-remote `RemoteStateActor` inboxes.
+     ///
+     /// Lets callers send to an existing `RemoteStateActor` without going through
+@@ -506,11 +508,29 @@
+         self.home_relay_watch.clone()
+     }
+ 
++    fn update_peer_networks(&self, state: &netmon::State) {
++        if let Some(filter) = &self.peer_egress {
++            let prefixes = state
++                .interfaces
++                .values()
++                .flat_map(|iface| iface.addrs())
++                .map(|net| match net {
++                    netwatch::interfaces::IpNet::V4(net) => ipnet::IpNet::V4(net),
++                    netwatch::interfaces::IpNet::V6 { net, .. } => ipnet::IpNet::V6(net),
++                })
++                .collect();
++            filter.update_on_link(prefixes);
++        }
++    }
++
+     /// Stores a new set of direct addresses.
+     ///
+     /// If the direct addresses have changed from the previous set, they are published to
+     /// the address lookup system.
+-    fn store_direct_addresses(&self, addrs: BTreeSet<DirectAddr>) {
++    fn store_direct_addresses(&self, mut addrs: BTreeSet<DirectAddr>) {
++        if let Some(filter) = &self.peer_egress {
++            addrs.retain(|candidate| filter.advertises_ip(&candidate.addr));
++        }
+         let updated = self.direct_addrs.update(addrs);
+         if updated {
+             self.publish_my_addr();
+@@ -876,6 +896,7 @@
+         let Options {
+             secret_key,
+             transports: transport_configs,
++            peer_egress,
+             address_lookup_user_data,
+             #[cfg(not(wasm_browser))]
+             dns_resolver,
+@@ -936,6 +957,7 @@
+ 
+         let transports = Transports::bind(
+             &transport_configs,
++            peer_egress.clone(),
+             relay_actor_config,
+             &metrics,
+             shutdown_token.child_token(),
+@@ -985,6 +1007,7 @@
+         let home_relay_watch = transports.home_relay_watch();
+ 
+         let sock = Arc::new(Socket {
++            peer_egress,
+             remote_actors: remote_map.senders(),
+             shutdown: shutdown_state,
+             ipv6_reported,
+@@ -1489,6 +1512,7 @@
+     ) {
+         // Setup network monitoring
+         let mut current_netmon_state = self.local_interfaces_watcher.get();
++        self.sock.update_peer_networks(&current_netmon_state);
+ 
+         let mut portmap_watcher = self
+             .direct_addr_update_state
+@@ -1596,10 +1620,12 @@
+                 },
+                 state = self.local_interfaces_watcher.updated() => {
+                     let Ok(state) = state else {
++                        if let Some(filter) = &self.sock.peer_egress { filter.update_on_link(Vec::new()); }
+                         trace!("tick: link change receiver closed");
+                         self.sock.metrics.socket.actor_tick_other.inc();
+                         continue;
+                     };
++                    self.sock.update_peer_networks(&state);
+                     let is_major = state.is_major_change(&current_netmon_state);
+                     event!(
+                         target: "iroh::_events::link_change",
+@@ -2177,6 +2203,7 @@
+         };
+         let server_config = static_config.create_server_config(vec![]);
+         Options {
++            peer_egress: None,
+             transports: vec![
+                 TransportConfig::default_ipv4(),
+                 TransportConfig::default_ipv6(),
+@@ -2594,6 +2621,7 @@
+ 
+         let dns_resolver = DnsResolver::new();
+         let opts = Options {
++            peer_egress: None,
+             transports: vec![
+                 TransportConfig::default_ipv4(),
+                 TransportConfig::default_ipv6(),
+--- a/src/socket/transports.rs
++++ b/src/socket/transports.rs
+@@ -48,6 +48,7 @@
+ /// Manages the different underlying data transports that the socket can support.
+ #[derive(Debug)]
+ pub(crate) struct Transports {
++    peer_egress: Option<Arc<dyn crate::endpoint::PeerEgress>>,
+     #[cfg(not(wasm_browser))]
+     ip: IpTransports,
+     relay: Vec<RelayTransport>,
+@@ -187,6 +188,7 @@
+     /// Binds the  transports.
+     pub(crate) fn bind(
+         configs: &[TransportConfig],
++        peer_egress: Option<Arc<dyn crate::endpoint::PeerEgress>>,
+         relay_actor_config: RelayActorConfig,
+         metrics: &EndpointMetrics,
+         shutdown_token: CancellationToken,
+@@ -241,6 +243,7 @@
+         }
+ 
+         Ok(Self {
++            peer_egress,
+             #[cfg(not(wasm_browser))]
+             ip,
+             relay,
+@@ -471,6 +474,7 @@
+         let max_transmit_segments = self.max_transmit_segments();
+ 
+         TransportsSender {
++            peer_egress: self.peer_egress.clone(),
+             #[cfg(not(wasm_browser))]
+             ip,
+             relay,
+@@ -953,6 +957,7 @@
+ /// A sender that sends to all our transports.
+ #[derive(Debug, Clone)]
+ pub(crate) struct TransportsSender {
++    peer_egress: Option<Arc<dyn crate::endpoint::PeerEgress>>,
+     #[cfg(not(wasm_browser))]
+     ip: IpTransportsSender,
+     relay: Vec<RelaySender>,
+@@ -968,6 +973,18 @@
+         network_path: &FourTuple,
+         transmit: &Transmit<'_>,
+     ) -> Poll<io::Result<()>> {
++        if let Some(filter) = &self.peer_egress {
++            let permitted = match network_path {
++                FourTuple::Ip { remote, .. } => filter.permits_ip(remote),
++                FourTuple::Relay { url, .. } => filter.permits_relay(url),
++                FourTuple::Custom { .. } => false,
++            };
++            if !permitted {
++                // Match the existing unavailable-path behavior. Other permitted
++                // paths can still deliver the same QUIC data.
++                return Poll::Ready(Ok(()));
++            }
++        }
+         match network_path {
+             #[cfg(wasm_browser)]
+             FourTuple::Ip { .. } => {
+@@ -1326,6 +1343,7 @@
+             use futures_util::StreamExt;
+             let (sender, receiver) = RelaySender::bounded_for_test(capacity);
+             let sender = TransportsSender {
++                peer_egress: None,
+                 #[cfg(not(wasm_browser))]
+                 ip: IpTransports::bind(ip_configs, &EndpointMetrics::default())
+                     .expect("test transports must bind")
+@@ -1383,6 +1401,7 @@
+         let metrics = EndpointMetrics::default();
+         Transports {
+             #[cfg(not(wasm_browser))]
++            peer_egress: None,
+             ip: ip::IpTransports::bind(std::iter::empty(), &metrics).unwrap(),
+             relay: Vec::new(),
+             custom,

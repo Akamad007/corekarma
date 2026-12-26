@@ -1,0 +1,52 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": "secretsmanager:GetSecretValue",
+      "Resource": "arn:aws:secretsmanager:us-west-2:123456789012:secret:corekarma/runtime-AbCdEf",
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": "us-west-2",
+          "aws:SourceVpce": "vpce-11111111111111111",
+          "secretsmanager:VersionStage": "AWSCURRENT"
+        }
+      }
+    },
+    {
+      "Effect": "Allow",
+      "Action": "s3:GetBucketLocation",
+      "Resource": "arn:aws:s3:::replace-with-private-trust-bucket",
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": "us-west-2",
+          "aws:SourceVpce": "vpce-22222222222222222"
+        }
+      }
+    },
+    {
+      "Effect": "Allow",
+      "Action": "s3:GetObjectVersion",
+      "Resource": "arn:aws:s3:::replace-with-private-trust-bucket/rds-ca.pem",
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": "us-west-2",
+          "aws:SourceVpce": "vpce-22222222222222222",
+          "s3:VersionId": "REPLACE_WITH_VERSION"
+        }
+      }
+    },
+    {
+      "Effect": "Allow",
+      "Action": "s3:GetObjectVersion",
+      "Resource": "arn:aws:s3:::replace-with-private-trust-bucket/publisher.pub",
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": "us-west-2",
+          "aws:SourceVpce": "vpce-22222222222222222",
+          "s3:VersionId": "REPLACE_WITH_VERSION"
+        }
+      }
+    }
+  ]
+}

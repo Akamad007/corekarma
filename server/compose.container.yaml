@@ -1,0 +1,115 @@
+name: compute-pool-container
+services:
+  db:
+    image: postgres@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: pool
+      POSTGRES_DB: pool
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+    secrets: [postgres_password, runtime_password]
+    volumes:
+      - database:/var/lib/postgresql/data
+    networks: [database]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-q", "-h", "127.0.0.1", "-U", "pool", "-d", "pool"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    logging: &bounded-logs
+      driver: local
+      options: {max-size: "5m", max-file: "2", compress: "true"}
+
+  server:
+    image: ${POOL_SERVER_IMAGE:-compute-pool-server:local}
+    build: .
+    init: true
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    command:
+      - serve
+      - --pki
+      - /state/pki
+      - --publisher
+      - /run/secrets/workload_publisher
+      - --bind
+      - 0.0.0.0:9443
+      - --init-host
+      - ${POOL_TLS_HOST:-localhost}
+    environment:
+      DATABASE_URL: postgresql://pool_runtime@db:5432/pool
+      POOL_REQUIRE_RUNTIME_ROLE: "true"
+      POOL_TLS_HOST: ${POOL_TLS_HOST:-localhost}
+      POOL_EXPECTED_CA_SHA256:
+      POOL_DATABASE_PASSWORD_FILE: /run/secrets/runtime_password
+      RUST_LOG: ${RUST_LOG:-compute_server=info}
+      POOL_ALLOW_SIGNUP: ${POOL_ALLOW_SIGNUP:-0}
+      POOL_RECOVERY_SECONDS: ${POOL_RECOVERY_SECONDS:-180}
+      POOL_ENABLE_CONTRIBUTION_CREDITS: "${POOL_ENABLE_CONTRIBUTION_CREDITS:-false}"
+      POOL_ENABLE_GPU_RESULTS: "${POOL_ENABLE_GPU_RESULTS:-false}"
+      POOL_OWNER_GPUS:
+    secrets: [runtime_password, workload_publisher]
+    ports:
+      - target: 9443
+        published: "${POOL_PORT:-9443}"
+        host_ip: "${POOL_BIND_ADDRESS:-127.0.0.1}"
+        protocol: tcp
+    volumes:
+      - coordinator:/state
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,noexec,size=8m,uid=10001,gid=10001,mode=0700
+    networks: [database, frontend]
+    user: "10001:10001"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 128
+    logging: *bounded-logs
+
+  migrate:
+    image: ${POOL_SERVER_IMAGE:-compute-pool-server:local}
+    depends_on:
+      db:
+        condition: service_healthy
+    command: ["container-migrate", "--pki", "/state/pki"]
+    environment:
+      DATABASE_URL: postgresql://pool@db:5432/pool
+      POOL_DATABASE_PASSWORD_FILE: /run/secrets/postgres_password
+      POOL_EXPECTED_CA_SHA256:
+    secrets: [postgres_password]
+    volumes:
+      - coordinator:/state:ro
+    healthcheck:
+      disable: true
+    networks: [database]
+    user: "10001:10001"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 128
+    logging: *bounded-logs
+
+networks:
+  database:
+    internal: true
+  frontend:
+
+volumes:
+  database:
+    labels:
+      org.compute-pool.installation: "${POOL_INSTALLATION_ID:-}"
+  coordinator:
+    labels:
+      org.compute-pool.installation: "${POOL_INSTALLATION_ID:-}"
+
+secrets:
+  runtime_password:
+    file: ${POOL_CONTAINER_SECRETS_DIR:-.local/container}/runtime-password
+  postgres_password:
+    file: ${POOL_CONTAINER_SECRETS_DIR:-.local/container}/postgres-password
+  workload_publisher:
+    file: ${POOL_CONTAINER_SECRETS_DIR:-.local/container}/publisher.pub

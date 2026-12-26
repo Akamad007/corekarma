@@ -1,0 +1,23 @@
+[Unit]
+Description=CoreKarma outbound provider
+After=network-online.target compute-pool-helper.service
+Requires=compute-pool-helper.service
+[Service]
+User=compute-pool
+Group=compute-pool
+Environment=RUST_LOG=compute_client=info,compute_agent=info
+EnvironmentFile=/etc/compute-pool/agent.env
+ExecStart=/usr/local/bin/compute-agent run /var/lib/compute-pool-agent/identity /run/compute-pool/worker.sock
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ReadWritePaths=/var/lib/compute-pool-agent
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+UMask=0077
+[Install]
+WantedBy=multi-user.target

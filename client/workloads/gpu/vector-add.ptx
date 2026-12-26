@@ -1,0 +1,42 @@
+.version 8.7
+.target sm_89
+.address_size 64
+
+// Store (index + left) + (index + right + seed) on the CUDA device.
+.visible .entry vector_add(
+    .param .u64 output,
+    .param .u32 count,
+    .param .s64 left,
+    .param .s64 right,
+    .param .u32 seed
+)
+{
+    .reg .pred outside;
+    .reg .b32 block_id, block_size, thread_id, index, length, seed32;
+    .reg .b64 base, value, x, y, seed64, offset, address;
+
+    mov.u32 block_id, %ctaid.x;
+    mov.u32 block_size, %ntid.x;
+    mov.u32 thread_id, %tid.x;
+    mad.lo.u32 index, block_id, block_size, thread_id;
+    ld.param.u32 length, [count];
+    setp.ge.u32 outside, index, length;
+    @outside ret;
+
+    ld.param.s64 x, [left];
+    ld.param.s64 y, [right];
+    ld.param.u32 seed32, [seed];
+    cvt.u64.u32 seed64, seed32;
+    cvt.u64.u32 value, index;
+    add.s64 x, x, value;
+    add.s64 y, y, value;
+    add.s64 y, y, seed64;
+    add.s64 value, x, y;
+
+    ld.param.u64 base, [output];
+    cvta.to.global.u64 base, base;
+    mul.wide.u32 offset, index, 8;
+    add.u64 address, base, offset;
+    st.global.s64 [address], value;
+    ret;
+}

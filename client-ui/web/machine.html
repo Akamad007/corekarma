@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en" data-theme="light-blue">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>This machine | CoreKarma Node</title>
+  <link rel="stylesheet" href="/machine/app.css">
+  <script src="/machine/app.js" defer></script>
+</head>
+<body class="machine-console">
+<a class="skip" href="#machine-main">Skip to machine controls</a>
+<header class="masthead">
+  <div class="brand"><span class="brand-mark" aria-hidden="true"></span>CoreKarma Node</div>
+  <span class="masthead-context">Machine console</span>
+  <span id="machine-contact">Local access</span>
+</header>
+<main id="machine-main" tabindex="-1">
+  <section id="machine-unlock" class="machine-panel" aria-labelledby="unlock-title">
+    <h1 id="unlock-title">Manage this machine</h1>
+    <p>Use the unlock code shown in the terminal that started this console.</p>
+    <form id="machine-login">
+      <label>Local unlock code<input id="machine-code" type="password" autocomplete="off" required maxlength="64"></label>
+      <button>Unlock console</button>
+    </form>
+  </section>
+  <p id="machine-feedback" role="status"></p>
+  <div id="machine-workspace" class="machine-layout" hidden>
+    <div class="navigation-shell">
+      <button type="button" class="navigation-toggle secondary" aria-expanded="false" aria-controls="machine-navigation">Machine menu</button>
+      <nav id="machine-navigation" class="workspace-nav" aria-label="This machine">
+        <div class="nav-group" role="group" aria-labelledby="machine-sharing-nav">
+          <p class="nav-label" id="machine-sharing-nav">Sharing</p>
+          <button type="button" data-machine="overview" aria-current="page">Overview</button>
+          <button type="button" data-machine="running">Running here</button>
+          <button type="button" data-machine="resources">Resources</button>
+          <button type="button" data-machine="availability">Availability</button>
+          <button type="button" data-machine="policy">Allowed jobs</button>
+        </div>
+        <div class="nav-group" role="group" aria-labelledby="machine-system-nav">
+          <p class="nav-label" id="machine-system-nav">System</p>
+          <button type="button" data-machine="diagnostics">Diagnostics</button>
+          <button type="button" data-machine="settings">Settings</button>
+        </div>
+      </nav>
+    </div>
+    <div class="workspace machine-workspace">
+      <div class="heading machine-controls">
+        <div>
+          <h1 id="machine-title" tabindex="-1">This machine</h1>
+            <div class="machine-state"><span id="machine-mode" class="badge" role="status">State unknown</span><p id="machine-updated" class="subtle"></p></div>
+        </div>
+        <div class="actions">
+          <button type="button" id="machine-refresh" class="secondary">Refresh status</button>
+          <button type="button" id="machine-stop" class="danger" disabled>Stop all work</button>
+        </div>
+      </div>
+        <section id="machine-readiness" class="machine-panel machine-readiness" aria-labelledby="machine-readiness-title" hidden>
+          <div>
+            <h2>New job readiness</h2>
+            <p id="machine-readiness-title" class="machine-readiness-title"></p>
+            <p id="machine-readiness-detail"></p>
+          </div>
+          <button id="machine-readiness-action" type="button" class="secondary" hidden></button>
+          <div id="machine-admission" aria-label="Admission controls" role="group" hidden></div>
+        </section>
+        <details class="machine-guide" id="machine-guide">
+      <summary>Machine tour</summary>
+      <ol>
+        <li><button type="button" class="guide-link" data-guide="resources">Resources</button> Check runtime readiness and limit CPU, RAM, disk and worker slots. GPU inventory alone cannot enable execution.</li>
+        <li><button type="button" class="guide-link" data-guide="availability">Availability</button> Set your timezone, weekly windows and dates off to protect personal time.</li>
+        <li><button type="button" class="guide-link" data-guide="policy">Allowed jobs</button> Review trusted accounts, pools, workloads and prices before sharing. Check pool approval in My machines on your desktop.</li>
+        <li><button type="button" class="guide-link" data-guide="running">Running here</button> See attempts using this host. Pause blocks new work. Drain lets jobs finish. Stop interrupts this pool’s tasks. Wait for confirmation.</li>
+        <li><button type="button" class="guide-link" data-guide="diagnostics">Diagnostics</button> Check the supervisor, runtime and coordinator separately if capacity is unavailable.</li>
+        <li><button type="button" class="guide-link" data-guide="settings">Settings</button> Review automation access before connecting a local assistant.</li>
+      </ol>
+      <button type="button" class="secondary" id="machine-guide-close">Close tour</button>
+    </details>
+    <div id="machine-overview-stats" class="machine-stats" aria-label="Machine activity" hidden>
+      <div class="metric" id="machine-window-stat"><span>Sharing window</span><strong id="machine-window-state"></strong><small id="machine-window-next"></small><small id="machine-window-deadline" hidden></small></div>
+          <div class="metric"><span>Running here</span><strong id="machine-running-count"></strong><small id="machine-slot-usage"></small></div>
+          <div class="metric"><span>Coordinator</span><strong id="machine-coordinator-state"></strong><small id="machine-coordinator-contact"></small></div>
+        </div>
+        <div id="machine-data"></div>
+    </div>
+  </div>
+</main>
+</body>
+</html>

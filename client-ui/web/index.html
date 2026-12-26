@@ -1,0 +1,542 @@
+<!doctype html>
+<html lang="en" data-theme="light-blue">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width">
+  <title>CoreKarma Node | Workspace</title>
+  <link rel="stylesheet" href="/app.css">
+  <script src="/schedule-timing.js" defer></script>
+  <script src="/machine-directory.js" defer></script>
+  <script src="/attempt-activity.js" defer></script>
+  <script src="/job-copy-history.js" defer></script>
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#workspace">Skip to workspace</a>
+  <header class="masthead"><div class="brand"><span class="brand-mark" aria-hidden="true"></span><strong>CoreKarma Node</strong></div><span class="masthead-context">Client workspace</span><button id="signout" class="secondary">Sign out</button></header>
+  <section id="client-unlock" class="machine-panel" aria-label="Unlock the client dashboard" hidden></section>
+  <main class="app-layout">
+    <div class="navigation-shell">
+      <button type="button" class="navigation-toggle secondary" aria-expanded="false" aria-controls="client-navigation">Workspace menu</button>
+      <nav id="client-navigation" class="workspace-nav" aria-label="Workspace">
+        <button type="button" class="nav-primary" data-view="new-job" aria-controls="new-job">New job</button>
+        <div class="nav-group" role="group" aria-labelledby="client-work-nav">
+          <p class="nav-label" id="client-work-nav">Work</p>
+          <button type="button" data-view="client-home" aria-controls="client-home" aria-current="page">Overview</button>
+          <button type="button" data-view="job-history" aria-controls="job-history">My jobs</button>
+        <button type="button" data-view="batch-workspace" aria-controls="batch-workspace">Job batches</button>
+          <button type="button" data-view="schedule-workspace" aria-controls="schedule-workspace">Schedules</button>
+        </div>
+        <div class="nav-group" role="group" aria-labelledby="client-pool-nav">
+          <p class="nav-label" id="client-pool-nav">Pool</p>
+          <button type="button" data-view="capacity-workspace" aria-controls="capacity-workspace">Find compute</button>
+          <button type="button" data-view="provider-setup" aria-controls="provider-setup">Share compute</button>
+          <button type="button" data-view="my-machines" aria-controls="my-machines">My machines</button>
+          <button type="button" data-view="peer-health" aria-controls="peer-health">Transfer health</button>
+        </div>
+        <div class="nav-group" role="group" aria-labelledby="client-account-nav">
+          <p class="nav-label" id="client-account-nav">Account</p>
+          <button type="button" data-view="account-usage" aria-controls="account-usage">Usage &amp; balances</button>
+          <button type="button" data-view="payments-workspace" aria-controls="payments-workspace">Payments</button>
+          <button type="button" data-view="automation-workspace" aria-controls="automation-workspace">Automation</button>
+        </div>
+      </nav>
+    </div>
+    <div id="workspace" class="workspace" tabindex="-1">
+    <div class="feedback"><p id="confirmation" role="status"></p><p id="message" role="status"></p></div>
+    <section id="client-home" aria-labelledby="home-title">
+      <div class="home-intro">
+        <div>
+          <h1 id="home-title">Compute workspace</h1>
+          <p id="home-workspace-note">Run approved workloads on your pool and collect verified results directly from the provider.</p>
+          <p id="home-sample-note" hidden>Try Text statistics with the included file. Review your pool and spending cap, then collect the results from the provider.</p>
+          <div class="actions"><button type="button" id="home-create-job" data-open-view="new-job">Create a job</button><button type="button" data-open-view="batch-workspace" class="secondary">Upload a batch</button></div>
+        </div>
+        <div class="home-workflow" aria-hidden="true"><span></span><span></span><span></span></div>
+      </div>
+      <div id="workspace-guide"></div>
+  <div class="home-metrics" aria-label="Account summary">
+        <button type="button" class="home-metric" data-open-view="job-history" data-job-filter="attention"><span>Needs attention</span><strong id="home-attention-count">…</strong><small>Failures, recovery, or blocked work</small></button>
+        <button type="button" class="home-metric" data-open-view="job-history" data-job-filter="ready"><span>Ready to collect</span><strong id="home-ready">…</strong><small>Jobs with outputs available</small></button>
+        <button type="button" class="home-metric" data-open-view="job-history" data-job-filter="active"><span>Active jobs</span><strong id="home-active">…</strong><small>Queued or running jobs</small></button>
+        <button type="button" class="home-metric" data-open-view="account-usage"><span>Available credits</span><strong data-balance="contribution">…</strong><small>Contribution balance</small></button>
+      </div>
+      <div class="home-summary-meta">
+        <p id="home-summary-status" role="status" class="subtle">Checking account jobs…</p>
+        <button type="button" id="home-summary-refresh" class="secondary">Refresh overview</button>
+      </div>
+      <div class="home-data">
+        <section aria-labelledby="home-jobs-title">
+          <section id="home-saved-pickup" aria-labelledby="home-saved-pickup-title" hidden>
+            <div class="heading"><h2 id="home-saved-pickup-title">Saved pickup</h2><button type="button" id="open-saved-pickup" class="secondary">Open saved pickup</button></div>
+            <p id="home-saved-pickup-status" class="subtle"></p>
+          </section>
+          <section id="home-pickup" aria-labelledby="home-pickup-title" hidden>
+            <div class="heading"><h2 id="home-pickup-title">Ready to collect</h2><button type="button" data-open-view="job-history" data-job-filter="ready" class="secondary">View all ready jobs</button></div>
+            <div id="home-pickup-jobs"></div>
+          </section>
+          <div id="home-attention" hidden>
+            <h2>Needs attention</h2>
+            <div id="home-attention-jobs"></div>
+          </div>
+          <div class="heading"><h2 id="home-jobs-title">Recent jobs</h2><button type="button" data-open-view="job-history" data-job-filter="" class="secondary">View all jobs</button></div>
+          <div id="home-jobs" aria-live="polite"><p class="subtle">Loading recent jobs…</p></div>
+        </section>
+        <section class="home-tools" aria-labelledby="home-tools-title">
+          <section class="home-upcoming" aria-labelledby="home-upcoming-title">
+            <div class="heading"><h2 id="home-upcoming-title">Upcoming schedules</h2><button type="button" data-open-view="schedule-workspace" class="secondary">View schedules</button></div>
+            <p id="home-upcoming-status" class="subtle" role="status">Checking schedules…</p>
+            <ul id="home-upcoming-list" class="recent-jobs"></ul>
+          </section>
+          <h2 id="home-tools-title">Pool and account</h2>
+          <button type="button" class="home-link" data-open-view="capacity-workspace"><strong>Find compute</strong><small>Check reported capacity and runtime readiness</small></button>
+          <button type="button" class="home-link" data-job-reference-file><strong>Open job reference</strong><small>Find results from the web console</small></button>
+          <button type="button" class="home-link" data-open-view="provider-setup"><strong>Share compute</strong><small>Connect and manage a provider</small></button>
+          <button type="button" class="home-link" data-open-view="account-usage"><strong>Purchased compute</strong><small><span data-balance="purchased-usd">…</span> USD available</small></button>
+        </section>
+      </div>
+    </section>
+<section id="automation-workspace" aria-labelledby="automation-title" hidden>
+  <h1 id="automation-title">Automation</h1>
+  <p>Connect an MCP-capable assistant to inspect jobs, submit batches, or retrieve verified results.</p>
+  <div id="automation-connection"><p role="status">Loading connection settings…</p></div>
+  <section class="flow-step" aria-labelledby="automation-setup">
+    <h2 id="automation-setup">Connect your assistant</h2>
+    <ol class="automation-steps">
+      <li>In the pool website’s Settings, choose <strong>Monitor jobs and usage</strong> or <strong>Submit and manage jobs</strong>. Save that token using the instructions for your installation above.</li>
+      <li>Paste the configuration into your MCP host and replace the example addresses and paths. Point <code>POOL_TOKEN_FILE</code> to the private file.</li>
+      <li>Keep the client peer running when workers need inputs or when your assistant collects outputs.</li>
+      <li>Start with a job status lookup. For new jobs, quote first, review the spending cap, and keep the same request IDs on retry.</li>
+    </ol>
+    <p>Payment tools require a separate native session and pool authorization. To manage a provider machine, open <strong>Settings</strong> in its machine console.</p>
+  <details>
+<summary>Reuse inputs and collect results through MCP</summary>
+    <ol class="automation-steps">
+<li>Call <code>pool_list_inputs</code> to find registered input hashes. Follow <code>next_after</code> for more results.</li>
+      <li>Use <code>pool_job_status</code> to find the completed task’s attempt ID and output digest.</li>
+      <li>Confirm <code>pool_get_output</code> to verify the file and acknowledge delivery. This can settle the charge.</li>
+      <li>Use <code>pool_read_output_chunk</code> with the returned download handle for large files. Follow <code>next_chunk</code> and compare the assembled file’s SHA-256.</li>
+    </ol>
+  </details>
+    <details>
+      <summary>Collect or recover batch results through MCP</summary>
+      <ol class="automation-steps">
+        <li>Use <code>pool_account_batch_progress</code> to find ready jobs. Confirm <code>pool_begin_batch_pickup</code> with the receipt and selected job IDs.</li>
+        <li>For each ready task, confirm <code>pool_get_output</code> with its attempt, digest, collection ID, job ID, and task number. Collect in deadline order.</li>
+        <li>Find files saved by either the assistant or this client with <code>pool_saved_pickup</code>. Use <code>pool_open_saved_output</code> to open a verified file again without contacting the provider.</li>
+        <li>Save and verify every file before using <code>pool_mark_pickup_exported</code>. You can also finish in <strong>Overview → Saved pickup</strong>.</li>
+      </ol>
+    </details>
+  </section>
+</section>
+    <section id="capacity-workspace" aria-labelledby="capacity-title" hidden>
+      <div class="heading">
+        <div><h1 id="capacity-title">Find compute</h1><p>Check which providers are online and what resources they offer.</p></div>
+        <div class="actions"><button type="button" id="capacity-refresh" class="secondary">Refresh capacity</button><button type="button" id="capacity-new-job">New job</button></div>
+      </div>
+      <div class="metrics">
+        <div class="metric"><span>Available contribution credits</span><strong id="available-credits" data-balance="contribution">—</strong></div>
+        <div class="metric"><span>Purchased compute balance</span><strong id="available-compute" data-balance="purchased-usd">—</strong><small>USD</small></div>
+      </div>
+      <div id="offer-metrics" class="metrics" hidden></div>
+      <section id="capacity-readiness" class="flow-step" aria-labelledby="capacity-readiness-title" hidden>
+        <h2 id="capacity-readiness-title"></h2>
+        <p id="capacity-readiness-note" class="subtle"></p>
+      </section>
+      <h2 class="section-head">Provider offers by owner</h2>
+      <p id="capacity-sample" class="subtle" role="status">Loading provider offers…</p>
+      <div id="capacity" class="table-wrap"></div>
+      <div id="capacity-cards" class="capacity-cards"></div>
+      <nav id="capacity-pages" class="actions" aria-label="Capacity pages"></nav>
+    </section>
+    <section id="new-job" aria-labelledby="run-title" hidden>
+<h1 id="run-title">Submit a pool job</h1>
+      <p id="run-intro">Choose an approved workload, then run it now or schedule it.</p>
+          <div class="flow-step" id="submission-recovery-unavailable" hidden>
+            <p role="status">The client couldn’t check for a saved request. Restore the pool connection or check local storage before submitting.</p>
+            <button type="button" id="submission-recovery-reload" class="secondary">Check saved request</button>
+          </div>
+  <section id="submission-recovery" class="flow-step submission-recovery" aria-labelledby="submission-recovery-title" hidden>
+    <h2 id="submission-recovery-title" tabindex="-1">Confirm your submission</h2>
+    <p id="submission-recovery-status" role="status"></p>
+    <div class="actions">
+      <button id="submission-check" type="button">Check pool status</button>
+      <button id="submission-resend" type="button" class="secondary">Resend original request</button>
+      <button id="submission-withdraw" type="button" class="secondary">Withdraw unconfirmed request</button>
+    </div>
+    <details class="submission-reference"><summary>Request reference</summary><code id="submission-reference-id"></code></details>
+  </section>
+        <section id="submission-rejection" class="flow-step submission-rejection" aria-labelledby="submission-rejection-title" hidden>
+          <h2 id="submission-rejection-title" tabindex="-1">Submission declined</h2>
+          <p id="submission-rejection-status" role="status"></p>
+        </section>
+      <fieldset id="submission-fields" class="job-editor">
+        <legend class="visually-hidden">Job details</legend>
+        <div class="flow job-editor-steps">
+        <section class="flow-step"><h2>Choose a workload and input</h2>
+        <label>Approved workload<select id="catalog" aria-describedby="catalog-info"></select></label>
+        <p id="catalog-info" class="subtle"></p>
+        <p id="gpu-catalog-note" class="subtle" hidden></p>
+          <label class="job-submission-name">
+            <span>Job name <span class="subtle">Optional</span></span>
+            <input id="job-name" type="text" maxlength="128" aria-describedby="job-name-help job-name-error">
+            <small id="job-name-help" class="subtle">Use up to 64 characters. Scheduled runs use the same name.</small>
+            <small id="job-name-error" class="field-error" aria-live="polite"></small>
+          </label>
+          <label>Input files<input id="input" type="file" multiple aria-describedby="input-format input-summary"></label>
+          <p id="input-format" class="subtle" hidden>Use 16-bit PCM WAV, mono or stereo, at 8–48 kHz. Export without metadata or extra chunks. Each file can be up to 8 MiB and two minutes.</p>
+          <div class="actions"><button id="sample-input" type="button" class="secondary" hidden>Use a sample text file</button><button id="clear-input" type="button" class="secondary" hidden>Clear input</button></div>
+<p id="input-summary" class="subtle" role="status">Choose one input per task.</p>
+          <div id="wav-options" hidden>
+            <label>FLAC codec profile
+              <select id="wav-profile" aria-describedby="wav-profile-help">
+                <option value="" disabled>Choose a profile for all tasks</option>
+                <option value="0">0</option><option value="1">1</option><option value="2">2</option>
+                <option value="3">3</option><option value="4">4</option><option value="5">5 (default)</option>
+                <option value="6">6</option><option value="7">7</option><option value="8">8</option>
+              </select>
+            </label>
+            <p id="wav-profile-help" class="subtle">All profiles preserve the original audio samples.</p>
+          </div>
+<details id="selected-task-inputs" hidden>
+<summary>Review inputs by task</summary>
+<ol id="selected-task-input-list"></ol>
+</details>
+<details id="registered-input-library">
+<summary>Reuse registered inputs</summary>
+<p class="subtle">Select inputs by their SHA-256 hashes. The source peer must still be able to share them. New files go first, followed by registered inputs in selection order.</p>
+<p id="registered-input-status" role="status"></p>
+<div id="registered-input-list" class="registered-input-list" role="group" aria-label="Registered inputs"></div>
+<div class="actions">
+<button id="registered-input-back" type="button" class="secondary" disabled>Previous</button>
+<button id="registered-input-next" type="button" class="secondary" disabled>Next</button>
+<button id="registered-input-refresh" type="button" class="secondary">Refresh registered inputs</button>
+</div>
+</details>
+        </section>
+        <section class="flow-step">
+        <h2>Set a budget</h2>
+        <div class="form-grid" id="job-controls">
+          <label>Pay with<select id="job-asset"><option value="contribution">Contribution credits</option></select></label>
+          <label>Compute pool<select id="job-pool" aria-describedby="job-pool-help"></select></label>
+        </div>
+        <div id="job-pricing" hidden>
+          <p id="job-price-help" class="subtle">Use a decimal point and up to six decimal places. The cap covers all attempts in one run.</p>
+          <div class="form-grid">
+            <div class="price-field">
+              <label for="job-rate" id="job-rate-label">Maximum CPU rate</label>
+              <input id="job-rate" type="text" inputmode="decimal" placeholder="0.0025" aria-describedby="job-price-help job-rate-error">
+              <p id="job-rate-error" class="field-error" aria-live="polite"></p>
+            </div>
+            <div class="price-field">
+              <label for="job-budget" id="job-budget-label">Spending cap</label>
+              <input id="job-budget" type="text" inputmode="decimal" placeholder="2.50" aria-describedby="job-price-help job-budget-error">
+              <p id="job-budget-error" class="field-error" aria-live="polite"></p>
+            </div>
+          </div>
+        </div>
+        <div class="job-pool-controls">
+          <p id="job-pool-help" class="subtle" role="status"></p>
+          <button id="job-pool-refresh" type="button" class="secondary">Refresh pools</button>
+          <details id="job-pool-manual" hidden>
+            <summary>Enter a pool name</summary>
+            <label>Pool name<input id="job-pool-name" maxlength="96" autocomplete="off" spellcheck="false"></label>
+          </details>
+        </div>
+        <details><summary>Advanced job settings</summary>
+          <div class="form-grid">
+            <label>CPU limit (1,000 millicores = 1 core)<input id="job-cpu" type="number" min="1" step="1"></label>
+            <label>Memory limit (MiB)<input id="job-ram" type="number" min="16" step="1"></label>
+              <label id="job-vram-field" hidden>GPU VRAM requirement (MiB)<input id="job-vram" type="number" min="1" max="1048576" step="1" aria-describedby="job-vram-help"><small id="job-vram-help">Runs when at least 90% is free. Enter 10240 for 10 GiB.</small></label>
+            <label>Temporary disk limit (MiB)<input id="job-scratch" type="number" min="1" step="1"></label>
+            <label>Task time limit (seconds)<input id="job-timeout" type="number" min="1" max="3600" step="1"></label>
+            <label>Maximum start delay (seconds)<input id="job-start-delay" type="number" min="1" max="86400" step="1"></label>
+            <label>Maximum parallel tasks<input id="job-concurrency" type="number" min="1" max="10000" step="1"></label>
+            <label>Retries per task<input id="job-retries" type="number" min="0" max="3" step="1"></label>
+          </div>
+          <label>Job definition (JSON)<textarea id="job" rows="12" spellcheck="false"></textarea></label>
+        </details>
+          <button id="estimate" class="secondary">Check price and pool</button>
+        <div id="estimate-result" aria-live="polite" hidden></div>
+        </section>
+        <section class="flow-step"><h2>Choose when to run</h2>
+        <label>Schedule type<select id="timing">
+          <option value="immediate">Immediately</option>
+          <option value="once">Run once later</option>
+          <option value="cron">Repeat on a schedule</option>
+        </select></label>
+        <div id="job-timing-fields"></div>
+        <div id="recurring" hidden>
+          <details><summary>Overlap and missed runs</summary>
+            <label>Maximum active runs<input id="max-active" type="number" min="1" max="32" value="1"></label>
+            <label>Maximum runs to catch up<input id="catch-count" type="number" min="0" max="32" value="0"></label>
+            <label>Catch-up window in seconds<input id="catch-age" type="number" min="0" max="86400" value="0"></label>
+          </details>
+        </div>
+        <div id="dates" hidden></div>
+        </section>
+        </div>
+        <aside class="flow-step job-review" aria-labelledby="job-review-title">
+          <h2 id="job-review-title">Job summary</h2>
+          <p id="client-job-summary" aria-live="polite"></p>
+        <p id="submission-profile-status" class="quote-funding-warning" role="status" hidden></p>
+        <div id="draft-submit-actions" class="actions">
+            <button id="submit">Submit job</button>
+            <button id="another" hidden>Create another job</button>
+          </div>
+        </aside>
+        <section id="paid-review" class="flow-step paid-review" tabindex="-1" aria-labelledby="paid-review-title" hidden>
+        <div id="paid-review-content"></div>
+        <div id="paid-review-action" class="actions" hidden>
+          <button type="button" id="edit-reviewed-spending" class="secondary">Edit spending limits</button>
+        </div>
+      </section>
+    </fieldset>
+    </section>
+    <section id="batch-workspace" aria-labelledby="batch-title" hidden>
+        <div class="heading"><h1 id="batch-title">Job batches</h1>
+      <div id="batch-history-action"></div>
+    </div>
+        <p>Upload batches, track job progress, and collect results.</p>
+      <div id="batch-restore" class="batch-recovery" hidden>
+      <p id="batch-restore-status" role="status" tabindex="-1"></p>
+      <button type="button" id="batch-restore-retry" class="secondary">Check for receipt</button>
+      <button type="button" id="batch-restore-close" class="secondary" hidden>Close receipt check</button>
+    </div>
+    <div id="batch-history-panel"></div>
+        <div id="batch-pickup"></div>
+        <section id="batch-progress" class="flow-step batch-progress" aria-labelledby="batch-progress-title" hidden>
+        <div class="heading">
+          <div><h2 id="batch-progress-title" tabindex="-1">Batch job progress</h2><p id="batch-progress-context" class="subtle"></p></div>
+          <button type="button" class="secondary" id="batch-progress-refresh">Refresh progress</button>
+        </div>
+      <p id="batch-progress-freshness" class="subtle"><span id="batch-progress-state" role="status"></span><span id="batch-progress-time"></span></p>
+      <div id="batch-state-filters"></div>
+        <div class="batch-list-controls">
+          <label>Search batch jobs<input type="search" id="batch-progress-search" placeholder="Request name, workload or ID"></label>
+          <button type="button" id="batch-progress-clear" class="secondary" hidden>Clear filters</button>
+        </div>
+        <div id="batch-progress-rows" class="table-wrap"></div>
+        <nav class="actions" aria-label="Batch job pages">
+          <button type="button" id="batch-progress-prev" class="secondary" hidden>Previous jobs</button>
+          <p id="batch-progress-page" class="subtle" role="status"></p>
+          <button type="button" id="batch-progress-next" class="secondary" hidden>Next jobs</button>
+        </nav>
+        <section id="batch-job-inspector" class="flow-step" aria-label="Selected batch job" hidden>
+          <button type="button" id="batch-job-close" class="secondary">Back to batch jobs</button>
+        </section>
+      </section>
+      <div class="batch-layout">
+        <div id="batch-submission"></div>
+        <aside class="batch-resources flow" aria-label="Batch preparation">
+        <div class="flow-step">
+          <h2>Prepare your batch</h2>
+          <p>Register inputs first. Give each request a unique ID and an optional <code>label</code> of up to 64 characters. Labels are visible in your account’s pool history. Keep the original file for retries or transfers between clients.</p>
+    <div class="actions"><a class="button secondary" href="/examples/job-batch.json" download>Download a batch example</a><button type="button" class="secondary" id="batch-example-ten" hidden>Download 10-job example</button><a class="button secondary" href="/examples/job-batch.schema.json" download>Download the batch schema</a><a class="button secondary" href="#batch-receipt" id="batch-receipt-link" hidden>View selected receipt</a></div>
+          <details><summary>See the file structure</summary><pre id="batch-example">Loading example…</pre></details>
+        </div>
+        <section class="flow-step">
+          <details>
+            <summary>Register input files</summary>
+            <p>Use the returned hashes in your batch JSON. Keep the client running so providers can retrieve the files.</p>
+            <div id="batch-input-registration"></div>
+          </details>
+        </section>
+        </aside>
+      </div>
+      <section id="batch-receipt" class="flow-step" aria-labelledby="batch-receipt-title" hidden>
+    <div class="actions"><h2 id="batch-receipt-title" tabindex="-1">Submission receipt</h2>
+      <button type="button" class="secondary" id="batch-track-jobs">Track this batch</button>
+    <button type="button" class="secondary" id="batch-download">Download receipt</button></div>
+    <p id="batch-receipt-name" class="subtle" hidden></p>
+    <p id="batch-receipt-summary" role="status"></p>
+    <div id="batch-recovery" class="batch-recovery" hidden>
+      <p id="batch-recovery-note"></p>
+      <div class="actions">
+        <button type="button" id="batch-reconcile">Reconcile unconfirmed</button>
+        <button type="button" id="batch-receipt-refresh" class="secondary">Refresh receipt</button>
+      </div>
+    </div>
+    <div class="list-tools">
+      <label>Find by request name or ID<input type="search" id="batch-search"></label>
+      <label>Status<select id="batch-status-filter"><option value="">All</option><option value="accepted">Accepted</option><option value="not_confirmed">Unconfirmed</option><option value="needs_changes">Needs changes</option><option value="rejected">Rejected by pool</option><option value="conflict">Request ID conflict</option><option value="withdrawn">Withdrawn</option></select></label>
+    </div>
+    <p id="batch-page-summary" role="status"></p>
+    <div id="batch-result" class="table-wrap"></div>
+    <nav class="actions" aria-label="Receipt pages">
+      <button type="button" class="secondary" id="batch-prev">Previous page</button>
+      <button type="button" class="secondary" id="batch-next">Next page</button>
+    </nav>
+  </section>
+    </section>
+    <section id="schedule-workspace" aria-labelledby="schedules-title" hidden>
+      <div class="heading"><h1 id="schedules-title">Schedules</h1><button id="schedules-refresh" class="secondary">Refresh schedules</button></div>
+        <form id="schedule-search" class="list-tools schedule-search" role="search" aria-label="Find schedules">
+          <label>Search schedules<input id="schedule-filter" type="search" maxlength="128" placeholder="Name, workload or schedule ID"></label>
+          <label>Status<select id="schedule-state"><option value="">All statuses</option><option value="scheduled">Scheduled</option><option value="paused">Paused</option><option value="finished">No future runs</option></select></label>
+          <button type="submit" class="secondary">Find schedules</button>
+          <button id="schedule-clear" type="button" class="secondary">Clear filters</button>
+        </form>
+      <p>Scheduled times make jobs eligible to start. Capacity depends on provider availability.</p>
+        <p id="schedule-search-feedback" class="subtle" role="status" tabindex="-1"></p>
+      <nav id="schedules-pages" aria-label="Schedule pages"></nav>
+      <div id="schedules" class="table-wrap"></div>
+      <article id="schedule-detail" aria-labelledby="schedule-title" hidden>
+          <h2 id="schedule-title" tabindex="-1"></h2>
+        <p id="schedule-status"></p>
+        <p id="schedule-control-feedback" class="subtle" role="status" hidden></p>
+        <div class="actions">
+          <button id="schedule-control" class="secondary"></button>
+          <button id="schedule-edit">Edit schedule</button>
+            <button id="schedule-back" class="secondary">Back to schedules</button>
+        </div>
+          <details class="schedule-reference"><summary>Schedule ID</summary><code id="schedule-id"></code></details>
+        <form id="schedule-editor" hidden>
+          <fieldset id="edit-fields">
+            <label>Schedule type<select id="edit-timing"><option value="once">Run once later</option><option value="cron">Repeat on a schedule</option></select></label>
+            <div id="edit-timing-fields"></div>
+            <div id="edit-recurring" hidden>
+              <label>Maximum active runs<input id="edit-max-active" type="number" min="1" max="32"></label>
+              <label>Maximum runs to catch up<input id="edit-catch-count" type="number" min="0" max="32"></label>
+              <label>Catch-up window in seconds<input id="edit-catch-age" type="number" min="0" max="86400"></label>
+            </div>
+            <details><summary>Advanced job settings</summary>
+              <label>Job definition (JSON)<textarea id="edit-job" rows="10" spellcheck="false" required></textarea></label>
+              <label>Replace input file for a single-task job<input id="edit-input" type="file"></label>
+            </details>
+            <div id="edit-dates" hidden></div>
+            <div class="actions"><button id="edit-submit" type="submit">Preview changes</button><button id="edit-cancel" type="button" class="secondary">Discard changes</button></div>
+          </fieldset>
+        </form>
+        <h3>Run history</h3>
+          <section id="occurrence-snapshot" aria-label="Run details" tabindex="-1" hidden></section>
+        <nav id="occurrences-pages" aria-label="Schedule run pages"></nav>
+        <div id="occurrences" class="table-wrap"></div>
+      </article>
+    </section>
+    <section id="job-history" aria-labelledby="jobs-title" hidden>
+    <div class="heading"><h1 id="jobs-title">My jobs</h1><div class="actions"><button type="button" data-job-reference-file>Open job reference</button><button id="refresh" class="secondary">Refresh jobs</button></div></div>
+    <input type="file" id="job-reference-file" accept=".compute-pool-job,text/plain" hidden>
+    <p id="job-file-status" class="subtle job-history-feedback" role="status" tabindex="-1"></p>
+  <details id="job-reference" class="job-reference">
+    <summary>Open job by ID</summary>
+    <form id="job-reference-form" class="list-tools">
+      <label>Job ID<input id="job-reference-id" type="text" maxlength="64" autocomplete="off" spellcheck="false" aria-describedby="job-reference-help job-reference-status"></label>
+      <button type="submit" class="primary">Open job</button>
+    </form>
+    <p id="job-reference-help" class="subtle">Paste the ID from the web console’s Result collection section.</p>
+    <p id="job-reference-status" class="subtle job-history-feedback" role="status"></p>
+  </details>
+  <p id="jobs-freshness" class="subtle"></p>
+      <form id="jobs-form" class="list-tools job-history-controls" role="search" aria-label="Search account jobs">
+        <label>Search account jobs<input id="jobs-filter" type="search" maxlength="128" placeholder="Job name, workload or ID"></label>
+        <label>Job filter<select id="jobs-kind">
+            <option value="">All jobs</option><option value="attention">Needs attention</option><option value="active">In progress</option>
+            <option value="running">Assigned or running</option><option value="queued">Queued</option>
+            <option value="ready">Ready to collect</option><option value="pickup">Awaiting collection</option><option value="verified">Has verified results</option>
+          <option value="stop_unconfirmed">Stop unconfirmed</option><option value="cancelled">Cancellation recorded</option>
+          <option value="immediate">Immediate runs</option><option value="scheduled">Scheduled runs</option>
+        </select></label>
+        <label>Sort jobs<select id="jobs-order"><option value="desc">Newest first</option><option value="asc">Oldest first</option></select></label>
+        <button type="submit" class="primary">Search jobs</button>
+        <button type="button" id="jobs-clear" class="secondary" disabled>Clear filters</button>
+      </form>
+      <p id="jobs-search-status" class="subtle job-history-feedback" role="status"></p>
+      <nav id="jobs-pages" aria-label="Job history pages"></nav>
+      <div id="jobs" class="table-wrap"></div>
+      <div id="jobs-inspector"><div id="job-inspector"><div id="detail" tabindex="-1"></div><div id="results"></div><section id="output" aria-label="Verified output" hidden></section></div></div>
+    </section>
+    <section id="account-usage" aria-labelledby="usage-title" hidden>
+      <div class="heading"><h1 id="usage-title">Usage and balances</h1><button type="button" id="balances-refresh" class="secondary">Refresh balances</button></div>
+      <p id="balances-freshness" class="subtle" role="status"></p>
+      <h2>Balances</h2><div id="balances" class="table-wrap"></div>
+      <div id="credit-activity"></div>
+      <h2>Spending allowances</h2><div id="spending-allowances" class="table-wrap"></div>
+      <div id="spending-periods" class="subtle"></div>
+      <div class="heading"><h2>Usage and settlements</h2></div>
+      <div id="usage-statement"></div><div id="usage" class="table-wrap"></div>
+      <section id="usage-detail" class="flow-step" aria-labelledby="usage-detail-title" hidden>
+        <div class="heading"><h3 id="usage-detail-title" tabindex="-1">Usage details</h3><button type="button" class="secondary" id="close-usage-detail">Close details</button></div>
+        <dl id="usage-breakdown" class="usage-breakdown"></dl>
+        <div id="usage-detail-actions"></div>
+      </section>
+    </section>
+    <section id="peer-health" aria-labelledby="peer-title" hidden>
+      <div class="heading"><h1 id="peer-title">Transfer health</h1><button id="peer-refresh" class="secondary">Refresh transfer health</button></div>
+      <p id="peer-status" role="status">Check transfer activity and the local trust policy.</p>
+      <div id="peer-metrics" class="metrics"></div>
+      <p class="subtle">Open a job to inspect its delivery evidence or resume a result download.</p>
+    </section>
+    <section id="my-machines" aria-labelledby="my-machines-title" hidden>
+      <h1 id="my-machines-title">My machines</h1>
+      <p>Give registered machines names you recognize across the pool. Control sharing from each machine’s local settings.</p>
+      <button type="button" class="secondary" data-open-view="provider-setup">Set up a provider</button>
+      <div id="my-machines-directory" class="machine-directory"></div>
+    </section>
+    <section id="provider-setup" aria-labelledby="provider-title" hidden>
+        <div class="provider-intro">
+          <div>
+            <h1 id="provider-title">Share compute</h1>
+            <p>Check this computer’s worker. Use My machines to see when the pool last heard from it.</p>
+          </div>
+          <button type="button" data-open-view="my-machines">My machines</button>
+        </div>
+        <aside class="provider-prerequisite" aria-labelledby="local-worker-title">
+          <h2 id="local-worker-title">Worker on this computer</h2>
+          <p id="local-worker-status" role="status">Checking worker status…</p>
+        <form id="local-worker-enrollment" hidden>
+          <p class="subtle">Ask your pool administrator for a one-time enrollment code. Ubuntu will ask you to approve the setup. After starting the worker, review your resources and resume sharing in the local controls.</p>
+          <label for="local-worker-code">Machine enrollment code</label>
+          <input id="local-worker-code" type="password" minlength="64" maxlength="64" pattern="[0-9a-f]{64}" autocomplete="off" spellcheck="false" required>
+          <button type="submit" id="local-worker-enroll">Enroll this computer</button>
+        </form>
+        <details id="local-worker-registration" hidden>
+          <summary>Machine approval details</summary>
+          <p>Send these public values to your pool administrator for review under Administration → Fleet.</p>
+          <dl>
+            <dt>Machine ID</dt><dd><code id="local-worker-id"></code></dd>
+            <dt>Supervisor public key</dt><dd><code id="local-worker-key"></code></dd>
+          </dl>
+        </details>
+          <div class="actions">
+            <button type="button" id="local-worker-start" hidden>Start worker</button>
+          <a href="/machine" id="local-worker-manage" hidden>Manage local sharing</a>
+            <button type="button" id="local-worker-refresh" class="secondary">Refresh status</button>
+          </div>
+        </aside>
+        <details class="provider-recovery">
+          <summary>How contribution credits work</summary>
+          <p>In a credit-enabled pool, a first qualifying approved CPU offer can earn <strong>10 credits once per account and host</strong>. It must be online during sharing hours and available to another active pool member. Further credits come from accepted credit-funded jobs for other members.</p>
+        </details>
+      </section>
+    <section id="payments-workspace" aria-labelledby="payments-title" hidden>
+      <h1 id="payments-title">Payments</h1>
+      <p id="payment-status" role="status">Checking pool payment settings…</p>
+  <div class="flow">
+    <section id="purchase-flow" class="flow-step"></section>
+        <form id="payment-lookup" class="flow-step">
+          <h2>Check payment status</h2>
+          <div class="form-grid"><label>Record type<select id="payment-kind"><option value="orders">Purchase order</option><option value="operations">Refund or transfer</option></select></label>
+          <label>Record ID<input id="payment-id" maxlength="36" required></label></div>
+          <button class="secondary">Check status</button><div id="payment-record" class="table-wrap"></div>
+        </form>
+    <div id="provider-payment-controls" class="flow" hidden>
+    <div class="flow-step"><h2>Provider test onboarding</h2><button id="payment-onboard" type="button" class="secondary">Create onboarding link</button><p id="onboard-link" class="actions"></p></div>
+        <details class="flow-step"><summary>Request a test refund or provider transfer</summary>
+          <form id="payment-operation">
+            <div class="form-grid">
+              <label>Operation<select id="operation-kind"><option value="refund">Refund a test purchase</option><option value="withdraw">Transfer test provider earnings</option></select></label>
+              <label id="operation-order-label">Purchase order ID<input id="operation-order" maxlength="36" required></label>
+              <label>Amount (USD)<input id="operation-amount" type="number" min=".01" max="1000" step=".01" required></label>
+            </div>
+            <p class="subtle">Provider transfers move eligible test earnings to the connected Stripe balance.</p>
+            <button class="secondary">Request test operation</button><p id="operation-result" role="status"></p>
+          </form>
+        </details>
+    </div>
+      </div>
+    </section>
+    </div>
+  </main>
+</body>
+</html>

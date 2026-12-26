@@ -1,0 +1,87 @@
+{
+  "version": 1,
+  "requests": [
+    {
+      "request_id": "626ede1f-d89f-400a-87fc-50328241d361",
+      "label": "Sample text check",
+      "job": {
+        "version": 1,
+        "confidentiality": "recipient-encrypted",
+        "template": "line-stats",
+        "template_version": 1,
+        "tasks": [
+          {
+            "input_sha256": "e072d151f77d5ad563d659d694aa093ba94a089e5daf25b2517d1a8c60469884",
+            "parameters": {
+              "kind": "line-stats"
+            }
+          }
+        ],
+        "concurrency": 1,
+        "retries": 0,
+        "timeout_s": 180,
+        "max_start_delay_s": 120,
+        "resources": {
+          "cpu_millis": 1000,
+          "ram_mib": 256,
+          "scratch_mib": 8,
+          "gpus": 0
+        },
+        "pool": "demo",
+        "isolation": "runsc-cpu-v1",
+        "quote": {
+          "asset": "owner",
+          "meter": "cpu-v1",
+          "cpu_rate": 0,
+          "gpu_rate": 0,
+          "budget": 0
+        },
+        "max_output_bytes": 2048
+      },
+      "timing": {
+        "kind": "immediate"
+      }
+    },
+    {
+      "request_id": "ec3bc2f1-ddb0-4862-add7-7f2fbcd165b8",
+      "label": "Compare a second run",
+      "job": {
+        "version": 1,
+        "confidentiality": "recipient-encrypted",
+        "template": "line-stats",
+        "template_version": 1,
+        "tasks": [
+          {
+            "input_sha256": "e072d151f77d5ad563d659d694aa093ba94a089e5daf25b2517d1a8c60469884",
+            "parameters": {
+              "kind": "line-stats"
+            }
+          }
+        ],
+        "concurrency": 1,
+        "retries": 0,
+        "timeout_s": 180,
+        "max_start_delay_s": 120,
+        "resources": {
+          "cpu_millis": 1000,
+          "ram_mib": 256,
+          "scratch_mib": 8,
+          "gpus": 0
+        },
+        "pool": "demo",
+        "isolation": "runsc-cpu-v1",
+        "quote": {
+          "asset": "owner",
+          "meter": "cpu-v1",
+          "cpu_rate": 0,
+          "gpu_rate": 0,
+          "budget": 0
+        },
+        "max_output_bytes": 2048
+      },
+      "timing": {
+        "kind": "immediate"
+      }
+    }
+  ]
+}

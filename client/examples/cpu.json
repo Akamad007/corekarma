@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "confidentiality": "recipient-encrypted",
+  "template": "line-stats",
+  "template_version": 1,
+  "tasks": [
+    {
+      "input_sha256": "e072d151f77d5ad563d659d694aa093ba94a089e5daf25b2517d1a8c60469884",
+      "parameters": {
+        "kind": "line-stats"
+      }
+    }
+  ],
+  "concurrency": 1,
+  "retries": 0,
+  "timeout_s": 180,
+  "max_start_delay_s": 120,
+  "resources": {
+    "cpu_millis": 1000,
+    "ram_mib": 256,
+    "scratch_mib": 8,
+    "gpus": 0
+  },
+  "pool": "demo",
+  "isolation": "runsc-cpu-v1",
+  "quote": {
+    "asset": "owner",
+    "meter": "cpu-v1",
+    "cpu_rate": 0,
+    "gpu_rate": 0,
+    "budget": 0
+  },
+  "max_output_bytes": 2048
+}

@@ -1,0 +1,377 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "additionalProperties": false,
+  "definitions": {
+    "Confidentiality": {
+      "enum": [
+        "recipient-encrypted",
+        "attested-host"
+      ],
+      "type": "string"
+    },
+    "ExecutionAssurance": {
+      "enum": [
+        "verified-result",
+        "fresh-attested-execution"
+      ],
+      "type": "string"
+    },
+    "GpuBoardTariff": {
+      "additionalProperties": false,
+      "properties": {
+        "board": {
+          "$ref": "#/definitions/NvidiaBoard"
+        },
+        "compute_unit_rate": {
+          "description": "Micro-units of the selected asset per reference TFLOP/s per active second.",
+          "format": "uint32",
+          "minimum": 0.0,
+          "type": "integer"
+        },
+        "vram_gib_rate": {
+          "description": "Micro-units per nominal installed GiB per active second.",
+          "format": "uint32",
+          "minimum": 0.0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "board",
+        "compute_unit_rate",
+        "vram_gib_rate"
+      ],
+      "type": "object"
+    },
+    "HardwareClass": {
+      "enum": [
+        "cpu-any",
+        "cpu-x86-64",
+        "cpu-aarch64",
+        "nvidia-exclusive-compute",
+        "nvidia-verified-result"
+      ],
+      "type": "string"
+    },
+    "NvidiaBoard": {
+      "enum": [
+        "rtx-4070-ti-12gb",
+        "rtx-5070-ti-16gb"
+      ],
+      "type": "string"
+    },
+    "Parameters": {
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "enum": [
+                "line-stats"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "compression": {
+              "format": "uint8",
+              "minimum": 0.0,
+              "type": "integer"
+            },
+            "kind": {
+              "enum": [
+                "wav-flac"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "compression",
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "elements": {
+              "format": "uint32",
+              "minimum": 0.0,
+              "type": "integer"
+            },
+            "kind": {
+              "enum": [
+                "vector-add"
+              ],
+              "type": "string"
+            },
+            "seed": {
+              "format": "uint32",
+              "minimum": 0.0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "elements",
+            "kind",
+            "seed"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "enum": [
+                "embeddings"
+              ],
+              "type": "string"
+            },
+            "max_tokens": {
+              "format": "uint16",
+              "minimum": 0.0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "kind",
+            "max_tokens"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "OverflowTerms": {
+      "additionalProperties": false,
+      "properties": {
+        "charge_verified_usage": {
+          "type": "boolean"
+        },
+        "retry_boards": {
+          "items": {
+            "$ref": "#/definitions/GpuBoardTariff"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "charge_verified_usage"
+      ],
+      "type": "object"
+    },
+    "Quote": {
+      "additionalProperties": false,
+      "properties": {
+        "asset": {
+          "type": "string"
+        },
+        "budget": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "cpu_rate": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "gpu_board": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/GpuBoardTariff"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "gpu_overflow": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/OverflowTerms"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "gpu_rate": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "hardware_class": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/HardwareClass"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "meter": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "asset",
+        "budget",
+        "cpu_rate",
+        "gpu_rate",
+        "meter"
+      ],
+      "type": "object"
+    },
+    "Resources": {
+      "additionalProperties": false,
+      "properties": {
+        "cpu_millis": {
+          "format": "uint32",
+          "minimum": 0.0,
+          "type": "integer"
+        },
+        "gpus": {
+          "format": "uint8",
+          "minimum": 0.0,
+          "type": "integer"
+        },
+        "ram_mib": {
+          "format": "uint32",
+          "minimum": 0.0,
+          "type": "integer"
+        },
+        "scratch_mib": {
+          "format": "uint32",
+          "minimum": 0.0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "cpu_millis",
+        "gpus",
+        "ram_mib",
+        "scratch_mib"
+      ],
+      "type": "object"
+    },
+    "Shard": {
+      "additionalProperties": false,
+      "properties": {
+        "input_sha256": {
+          "type": "string"
+        },
+        "parameters": {
+          "$ref": "#/definitions/Parameters"
+        }
+      },
+      "required": [
+        "input_sha256",
+        "parameters"
+      ],
+      "type": "object"
+    }
+  },
+  "properties": {
+    "concurrency": {
+      "format": "uint16",
+      "minimum": 0.0,
+      "type": "integer"
+    },
+    "confidentiality": {
+      "allOf": [
+        {
+          "$ref": "#/definitions/Confidentiality"
+        }
+      ],
+      "default": "recipient-encrypted"
+    },
+    "execution_assurance": {
+      "allOf": [
+        {
+          "$ref": "#/definitions/ExecutionAssurance"
+        }
+      ],
+      "default": "verified-result"
+    },
+    "gpu_vram_mib": {
+      "format": "uint32",
+      "minimum": 0.0,
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "isolation": {
+      "type": "string"
+    },
+    "max_output_bytes": {
+      "format": "uint32",
+      "minimum": 0.0,
+      "type": "integer"
+    },
+    "max_start_delay_s": {
+      "format": "uint32",
+      "minimum": 0.0,
+      "type": "integer"
+    },
+    "pool": {
+      "type": "string"
+    },
+    "quote": {
+      "$ref": "#/definitions/Quote"
+    },
+    "resources": {
+      "$ref": "#/definitions/Resources"
+    },
+    "retries": {
+      "format": "uint8",
+      "minimum": 0.0,
+      "type": "integer"
+    },
+    "tasks": {
+      "items": {
+        "$ref": "#/definitions/Shard"
+      },
+      "type": "array"
+    },
+    "template": {
+      "type": "string"
+    },
+    "template_version": {
+      "format": "uint32",
+      "minimum": 0.0,
+      "type": "integer"
+    },
+    "timeout_s": {
+      "format": "uint32",
+      "minimum": 0.0,
+      "type": "integer"
+    },
+    "version": {
+      "format": "uint16",
+      "minimum": 0.0,
+      "type": "integer"
+    }
+  },
+  "required": [
+    "concurrency",
+    "isolation",
+    "max_output_bytes",
+    "max_start_delay_s",
+    "pool",
+    "quote",
+    "resources",
+    "retries",
+    "tasks",
+    "template",
+    "template_version",
+    "timeout_s",
+    "version"
+  ],
+  "title": "JobDef",
+  "type": "object"
+}

@@ -1,0 +1,48 @@
+# Dedicated macOS CPU provider. Use an unused corekarma-* instance name.
+# Colima v0.10.1 embedded/images/images.txt pins the Ubuntu 24.04 Docker bases.
+minimumLimaVersion: 2.1.1
+vmType: vz
+images:
+  - location: https://github.com/abiosoft/colima-core/releases/download/v0.10.1/ubuntu-24.04-minimal-cloudimg-arm64-docker.qcow2
+    arch: aarch64
+    digest: sha512:9bfcd83dadc9bef46aaf44374624986bab4c948428ff7d4146a854f2bb77a2fc4f16ebd96e7c5ff1a855a70458c44e89da05f79c2d501525e6113d9ae9efa7da
+  - location: https://github.com/abiosoft/colima-core/releases/download/v0.10.1/ubuntu-24.04-minimal-cloudimg-amd64-docker.qcow2
+    arch: x86_64
+    digest: sha512:8d723c93ae621ccecfe93489332e366b940c860419c4e36f8d41f714bfa332829fbf1d94dfd8f526b10e84037d6d96b23586bbb2e35f11feaab1e94bfbd7bd77
+cpus: 2
+memory: 4GiB
+disk: 50GiB
+mounts: []
+ssh:
+  loadDotSSHPubKeys: false
+  forwardAgent: false
+  forwardX11: false
+  forwardX11Trusted: false
+containerd:
+  system: false
+  user: false
+propagateProxyEnv: false
+portForwards:
+  - guestIP: 0.0.0.0
+    guestIPMustBeZero: false
+    proto: any
+    ignore: true
+# Only for a fresh, dedicated guest. Never replace a local daemon policy.
+provision:
+  - mode: boot
+    script: |
+      set -eu
+      if [ ! -e /etc/docker/daemon.json ]; then
+        install -d -m 0755 /etc/docker
+        printf '%s\n' '{"exec-opts":["native.cgroupdriver=cgroupfs"]}' > /etc/docker/daemon.json
+      fi
+      grep -q '^127\.0\.1\.1 ' /etc/hosts || printf '127.0.1.1 %s\n' "$(hostname)" >> /etc/hosts
+  # SCP is already installed. No package downloads during provisioning.
+  - mode: dependency
+    skipDefaultDependencyResolution: true
+    script: |
+      #!/bin/sh
+      set -eu
+      command -v scp >/dev/null
+      command -v docker >/dev/null
+      docker compose version

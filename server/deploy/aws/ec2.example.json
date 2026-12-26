@@ -1,0 +1,18 @@
+{
+  "region": "us-west-2",
+  "account": "123456789012",
+  "bucket": "replace-with-private-trust-bucket",
+  "database_url": "postgresql://example.abcdefghijkl.us-west-2.rds.amazonaws.com:5432/pool",
+  "database_user": "pool_runtime",
+  "secret_arn": "arn:aws:secretsmanager:us-west-2:123456789012:secret:corekarma/runtime-AbCdEf",
+  "bind": "10.0.1.4:9443",
+  "pool_ca_sha256": "REPLACE_WITH_VERIFIED_POOL_CA_DER_SHA256",
+  "rds-ca.pem": {
+    "version": "REPLACE_WITH_VERSION",
+    "sha256": "REPLACE_WITH_APPROVED_CA_FILE_SHA256"
+  },
+  "publisher.pub": {
+    "version": "REPLACE_WITH_VERSION",
+    "sha256": "REPLACE_WITH_APPROVED_KEY_FILE_SHA256"
+  }
+}

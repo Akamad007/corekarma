@@ -1,0 +1,4 @@
+# The offline launchers and Docker build inputs are compared byte for byte.
+* text=auto eol=lf
+*.png binary
+*.wav binary

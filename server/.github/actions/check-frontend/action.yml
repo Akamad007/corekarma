@@ -1,0 +1,11 @@
+name: Verify embedded browser assets
+description: Verify the vendored UI hashes and its dependency inventory.
+runs:
+  using: composite
+  steps:
+    - name: Check embedded UI snapshot
+      shell: bash
+      working-directory: ${{ github.action_path }}/../../..
+      run: |
+        sha256sum --strict --check frontend/embedded.sha256
+        python3 scripts/test-frontend-sbom.py

@@ -1,0 +1,60 @@
+[package]
+name = "compute-client"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[features]
+default = ["provider"]
+provider = ["dep:async-trait", "dep:bollard", "dep:nvml-wrapper"]
+
+[[bin]]
+name = "compute-agent"
+required-features = ["provider"]
+
+[[example]]
+name = "check-stop"
+path = "examples/check-stop.rs"
+required-features = ["provider"]
+
+[dependencies]
+compute-workloads = { path = "../compute-workloads" }
+axum = "0.8"
+age.workspace = true
+ipnet = "=2.12.3"
+iroh = { version = "=1.5.0", default-features = false, features = ["tls-ring"] }
+compute-protocol = { path = "../compute-protocol", version = "=0.1.0" }
+anyhow = "1"
+async-trait = { version = "0.1", optional = true }
+base64 = "0.22"
+bollard = { version = "0.18", optional = true }
+bytes = "1"
+clap = { version = "4", features = ["derive","env"] }
+ed25519-dalek = "=3.0.0"
+futures-util = "0.3"
+hex = "0.4"
+schemars = { version = "0.8", features = ["uuid1"] }
+libc = "0.2"
+rand = "0.8"
+rcgen = { version = "0.13", features = ["pem","x509-parser"] }
+reqwest = { version = "0.12", default-features = false, features = ["json","rustls-tls","stream"] }
+rustls = { version = "0.23", default-features = false, features = ["std","ring","tls12"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+serde_jcs = "0.1"
+serde_yaml_ng = "0.10"
+sha2 = "0.10"
+tempfile = "3"
+time = "0.3"
+tokio = { version = "1", features = ["full"] }
+tower = { version = "=0.5.3", features = ["util"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+uuid = { version = "1", features = ["v4","v7","serde"] }
+
+[target.'cfg(not(target_env = "musl"))'.dependencies]
+nvml-wrapper = { version = "0.11", optional = true }
+
+[dev-dependencies]
+proptest = "1"

@@ -1,0 +1,50 @@
+{
+  "revision": 1,
+  "owner": "00000000-0000-4000-8000-000000000010",
+  "organizations": [
+    "00000000-0000-4000-8000-000000000010"
+  ],
+  "pools": [
+    "demo"
+  ],
+  "templates": [
+    "line-stats/1"
+  ],
+  "images": [
+    "127.0.0.1:5000/compute-pool/line-stats@sha256:c6a3979f69d279100b474c39dbfe99c779509d7f076c948a77536454702e626b"
+  ],
+  "profiles": [
+    "runsc-cpu-v1"
+  ],
+  "gpu_uuids": [],
+  "limits": {
+    "cpu_millis": 1000,
+    "ram_mib": 256,
+    "scratch_mib": 8,
+    "gpus": 0
+  },
+  "concurrency": 1,
+  "max_seconds": 300,
+  "timezone": "America/Vancouver",
+  "windows": [
+    {
+      "weekdays": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "start": "22:00:00",
+      "end": "06:00:00"
+    }
+  ],
+  "finish_before_close": true,
+  "assets": [
+    "owner"
+  ],
+  "paid_cpu_meter": "cpu-v3",
+  "min_cpu_rate": 0,
+  "min_gpu_rate": 0,
+  "paused": false
+}

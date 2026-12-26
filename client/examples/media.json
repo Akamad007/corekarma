@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "confidentiality": "recipient-encrypted",
+  "template": "wav-flac",
+  "template_version": 1,
+  "tasks": [
+    {
+      "input_sha256": "449ef89e6afa352659f57ac49813467e5fa16ce2318eee9a988ad5a8894ed0b3",
+      "parameters": {
+        "kind": "wav-flac",
+        "compression": 5
+      }
+    }
+  ],
+  "concurrency": 1,
+  "retries": 0,
+  "timeout_s": 180,
+  "max_start_delay_s": 120,
+  "resources": {
+    "cpu_millis": 1000,
+    "ram_mib": 256,
+    "scratch_mib": 8,
+    "gpus": 0
+  },
+  "pool": "demo",
+  "isolation": "runsc-cpu-v1",
+  "quote": {
+    "asset": "owner",
+    "meter": "cpu-v1",
+    "cpu_rate": 0,
+    "gpu_rate": 0,
+    "budget": 0
+  },
+  "max_output_bytes": 32768
+}

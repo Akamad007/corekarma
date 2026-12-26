@@ -1,0 +1,8 @@
+6a8a5160f9c8915ad886ba7cc0b1cf13ab70487e523a100daa8ba63e4ac0d2e2  frontend/package-lock.json
+3df2ed35967f4e41d8476e87fc82b146f829759c18cd709bb5520525fd0c13e9  crates/compute-server/src/console/app.css
+2915c6c8dbd555432418c055bd75f21748672c20b8b7b94a6b37e481d15e64ff  crates/compute-server/src/console/app.js
+f2636c806384ab1cfaa86829cdd08d007dcf642846069d238ebca285727ce452  crates/compute-server/src/console/generated/server-signin.js
+a9d9eb834bcb28d4ba165e1625cc9c116d2436ded791739beec0ebafd9edff5b  crates/compute-server/src/console/generated/server-signin.license.md
+8d6a9a0c09818b8cdb11e75a81c5ada732e297ff11e10bf4759d2fd1e5393cde  crates/compute-server/src/console/generated/server-signin.modules.json
+cf5596b378cb31ed4db4f512c9f031791811dc419d1ff284ea5b4194ec93b552  crates/compute-server/src/console/index.html
+7f2cf15448685b7888cc21e9bbc143a977047bb5284ce417f2e5334c583a7d80  crates/compute-server/src/console/workspace.js

@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en" data-theme="light-blue">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Connect your client | CoreKarma Node</title>
+  <link rel="stylesheet" href="/app.css"><script type="module" src="/client-unlock.js"></script>
+</head>
+<body>
+<a class="skip" href="#setup-main">Skip to setup</a>
+<header class="masthead"><div class="brand"><span class="brand-mark" aria-hidden="true"></span>CoreKarma Node</div><span class="masthead-context">Client setup</span></header>
+<main id="setup-main" class="setup-layout" tabindex="-1">
+  <section aria-labelledby="setup-title" class="setup-intro">
+    <h1 id="setup-title">Connect to your pool</h1>
+    <p id="setup-machine-controls" hidden><a href="/machine">Manage sharing on this computer</a></p>
+    <p>Connect this client to run approved jobs and collect results on this computer.</p>
+    <ol id="pairing-progress" class="pair-steps" aria-label="Setup progress"></ol>
+    <details class="pair-help">
+      <summary>Looking to share this machine?</summary>
+      <p>Connect to your pool first, then open <strong>Share compute</strong> to check the worker on this computer.</p>
+    </details>
+  </section>
+  <section id="pairing" aria-labelledby="connection-title" class="pair-card">
+    <h2 id="connection-title">Checking the local client</h2>
+    <noscript>Enable JavaScript to unlock this client and connect to your pool.</noscript>
+  </section>
+</main>
+</body>
+</html>

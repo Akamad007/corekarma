@@ -1,0 +1,7 @@
+services:
+  provider:
+    ports:
+      - "${POOL_PEER_LAN_IP:?set this host's private IPv4 address}:${POOL_PEER_LAN_PORT:-49152}:${POOL_PEER_LAN_PORT:-49152}/udp"
+    environment:
+      POOL_PEER_ADVERTISE: "${POOL_PEER_LAN_IP:?set this host's private IPv4 address}:${POOL_PEER_LAN_PORT:-49152}"
+      POOL_ALLOWED_PRIVATE_PEERS: "${POOL_ALLOWED_PRIVATE_PEERS:?set both hosts' exact private IPs}"

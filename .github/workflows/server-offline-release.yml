@@ -1,0 +1,107 @@
+name: Verify offline server kit
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Retain the tested kit on a private runner or run a disposable hosted smoke check
+        required: true
+        type: choice
+        default: private-lan
+        options: [private-lan, hosted-smoke-only]
+      architecture:
+        description: Native Linux architecture
+        required: true
+        default: amd64
+        type: choice
+        options:
+          - amd64
+          - arm64
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: server
+
+jobs:
+  offline-install:
+    if: inputs.mode == 'hosted-smoke-only' || github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ${{ fromJSON(inputs.mode == 'private-lan' && (inputs.architecture == 'arm64' && '["self-hosted","linux","arm64","compute-pool-offline-release"]' || '["self-hosted","linux","x64","compute-pool-offline-release"]') || (inputs.architecture == 'arm64' && '["ubuntu-24.04-arm"]' || '["ubuntu-24.04"]')) }}
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          persist-credentials: false
+      - uses: ./server/.github/actions/check-frontend
+      - run: python3 scripts/test-stage-qualified-kit.py
+      - run: python3 scripts/check_migrations.py
+      - run: python3 scripts/test-check-migrations.py
+      - name: Build, seal and exercise the native offline kit
+        env:
+          TARGET_ARCH: ${{ inputs.architecture }}
+          QUALIFICATION_MODE: ${{ inputs.mode }}
+          POOL_SERVER_RELEASE_ROOT: ${{ vars.POOL_SERVER_RELEASE_ROOT }}
+          BUILDKIT_IMAGE: moby/buildkit:v0.35.2@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c
+          SCANNER_IMAGE: docker.io/docker/buildkit-syft-scanner:1.13.0@sha256:a190379321cf51fba8c284a1834555b55e7bf58d577d574db23370461defc430
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          if [ "$QUALIFICATION_MODE" = private-lan ]; then
+            stage=${POOL_SERVER_RELEASE_ROOT:?Set a private runner staging directory}
+            [[ "$stage" = /* && -d "$stage" && ! -L "$stage" && -O "$stage" && -w "$stage" ]]
+            test "$(stat -c %a -- "$stage")" = 700
+          fi
+          endpoint=$(python3 -c 'import os, runpy; print(runpy.run_path("start-container.py")["local_endpoint"](os.environ))')
+          unset DOCKER_CONTEXT BUILDKIT_HOST BUILDX_BUILDER
+          export DOCKER_HOST="$endpoint"
+          test "$(docker version --format '{{.Server.Os}}/{{.Server.Arch}}')" = "linux/$TARGET_ARCH"
+          if ! command -v skopeo >/dev/null; then
+            if [ "$QUALIFICATION_MODE" = private-lan ]; then
+              echo "Install skopeo on the private release runner." >&2
+              exit 1
+            fi
+            sudo apt-get update -qq
+            sudo apt-get install --yes --no-install-recommends skopeo
+          fi
+          work=$(mktemp -d "$RUNNER_TEMP/offline-kit.XXXXXXXX")
+          mkdir "$work/release"
+          builder="compute-pool-release-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          cleanup() {
+            if [ -n "$builder" ]; then
+              docker buildx rm "$builder" >/dev/null 2>&1 || true
+            fi
+            rm -rf -- "$work"
+          }
+          trap cleanup EXIT
+          docker buildx create --name "$builder" --driver docker-container --driver-opt "image=$BUILDKIT_IMAGE"
+          docker buildx build --builder "$builder" --platform "linux/$TARGET_ARCH" \
+            --build-arg "POOL_SOURCE_SHA256=$(python3 scripts/build_inputs.py)" \
+            --tag "compute-pool-server:$GITHUB_SHA" --attest="type=sbom,generator=$SCANNER_IMAGE" \
+            --provenance=mode=min --metadata-file "$work/build.json" \
+            --output "type=oci,dest=$work/server.oci.tar" .
+          docker buildx rm "$builder"
+          builder=
+          index=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["containerimage.digest"])' "$work/build.json")
+          python3 scripts/package-container.py --server-oci "$work/server.oci.tar" --expect-server-index "$index" \
+            --platform "linux/$TARGET_ARCH" --version "$GITHUB_SHA" --fetch-postgres --output-dir "$work/release"
+          rm -- "$work/server.oci.tar"
+          archive="compute-pool-server-$GITHUB_SHA-linux-$TARGET_ARCH.tar.gz"
+          archive_hash=$(sha256sum < "$work/release/$archive" | cut -d' ' -f1)
+          openssl genpkey -algorithm Ed25519 -out "$work/test-release.pem"
+          openssl pkey -in "$work/test-release.pem" -pubout -out "$work/test-release.pub"
+          python3 scripts/release-manifest.py sign "$work/test-release.pem" "$work/release" "$archive" \
+            --expect "$archive" "$archive_hash"
+          sh scripts/check-container.sh --release "$work/test-release.pub" "$work/release" "$archive"
+          if [ "$QUALIFICATION_MODE" = private-lan ]; then
+            python3 scripts/stage-qualified-kit.py "$work/release/$archive" "$stage" "$archive_hash"
+          fi
+          {
+            printf '### Offline installation passed\n\n'
+            printf '| Field | Verified value |\n| --- | --- |\n'
+            printf '| Commit | `%s` |\n' "$GITHUB_SHA"
+            printf '| Native platform | `linux/%s` |\n' "$TARGET_ARCH"
+            printf '| BuildKit index | `%s` |\n' "$index"
+            printf '| Test kit SHA-256 | `%s` |\n' "$archive_hash"
+          } >> "$GITHUB_STEP_SUMMARY"

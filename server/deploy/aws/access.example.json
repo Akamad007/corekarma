@@ -1,0 +1,6 @@
+{
+  "secrets_endpoint": "vpce-11111111111111111",
+  "s3_endpoint": "vpce-22222222222222222",
+  "owner_user": "pool_owner",
+  "owner_secret_arn": "arn:aws:secretsmanager:us-west-2:123456789012:secret:corekarma/maintenance-GhIjKl"
+}

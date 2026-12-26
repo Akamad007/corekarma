@@ -1,0 +1,49 @@
+name: compute-pool-provider
+services:
+  provider:
+    restart: unless-stopped
+    image: ${POOL_PROVIDER_IMAGE:-compute-pool-provider:local}
+    build:
+      context: .
+      target: provider
+    user: "${POOL_AGENT_UID:?set the enrolled agent UID}:${POOL_AGENT_GID:?set the enrolled agent GID}"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 128
+    mem_limit: 512m
+    cpus: 1
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/compute-agent", "worker-health", "/run/compute-pool/worker.sock"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,noexec,size=8m,mode=1777
+    volumes:
+      - type: bind
+        source: ${POOL_AGENT_IDENTITY:-/var/lib/compute-pool-agent/identity}
+        target: /state
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${POOL_HELPER_DIR:-/run/compute-pool}
+        target: /run/compute-pool
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${POOL_CA:?set the path to the public coordinator CA}
+        target: /etc/pool-ca.pem
+        read_only: true
+        bind: {create_host_path: false}
+    environment:
+      - POOL_URL=${POOL_URL:?set the coordinator HTTPS address}
+      - POOL_CA=/etc/pool-ca.pem
+      - POOL_NETWORK_SCOPE=private-lan
+      - POOL_PUBLIC_PEERS=deny
+      - POOL_ALLOWED_PRIVATE_PEERS
+      - POOL_DENIED_PEER_NETWORKS
+      - RUST_LOG=compute_client=info,compute_agent=info
+    logging:
+      driver: local
+      options: {max-size: "4m", max-file: "2", compress: "true"}

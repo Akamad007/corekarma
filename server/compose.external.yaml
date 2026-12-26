@@ -1,0 +1,60 @@
+# Single coordinator for a separately managed, private PostgreSQL endpoint.
+name: compute-pool-external
+services:
+  server:
+    image: ${POOL_SERVER_IMAGE:?Set POOL_SERVER_IMAGE to the verified server image ID}
+    pull_policy: never
+    init: true
+    restart: unless-stopped
+    command:
+      - --require-runtime-role
+      - serve
+      - --pki
+      - /state/pki
+      - --publisher
+      - /run/secrets/workload_publisher
+      - --bind
+      - 0.0.0.0:9443
+      - --expected-ca-sha256
+      - ${POOL_EXPECTED_CA_SHA256:-unset}
+    environment:
+      POOL_EXTERNAL_POSTGRES: "true"
+      DATABASE_URL: ${DATABASE_URL:?Set the private PostgreSQL endpoint}
+      POOL_DATABASE_USER: ${POOL_DATABASE_USER:?Set the database login}
+      POOL_DATABASE_PASSWORD_FILE: /run/secrets/database_password
+      POOL_DATABASE_CA_FILE: /run/secrets/database_ca
+      POOL_TLS_HOST: ${POOL_TLS_HOST:-localhost}
+      POOL_ALLOW_SIGNUP: ${POOL_ALLOW_SIGNUP:-0}
+      POOL_RECOVERY_SECONDS: ${POOL_RECOVERY_SECONDS:-180}
+      POOL_ENABLE_CONTRIBUTION_CREDITS: "${POOL_ENABLE_CONTRIBUTION_CREDITS:-false}"
+      POOL_ENABLE_GPU_RESULTS: "${POOL_ENABLE_GPU_RESULTS:-false}"
+      POOL_OWNER_GPUS:
+      RUST_LOG: ${RUST_LOG:-compute_server=info}
+    secrets: [database_password, database_ca, workload_publisher]
+    ports:
+      - target: 9443
+        published: "${POOL_PORT:-9443}"
+        host_ip: "127.0.0.1"
+    volumes:
+      - type: bind
+        source: ${POOL_STATE:?Set the existing coordinator state directory}
+        target: /state
+        bind:
+          create_host_path: false
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,noexec,size=8m,uid=10001,gid=10001,mode=0700
+    user: "10001:10001"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 128
+    logging:
+      driver: local
+      options: {max-size: "5m", max-file: "2", compress: "true"}
+secrets:
+  database_password:
+    file: ${POOL_DATABASE_PASSWORD_FILE:?Set the private password file path}
+  database_ca:
+    file: ${POOL_DATABASE_CA_FILE:?Set the PostgreSQL CA bundle path}
+  workload_publisher:
+    file: ${POOL_PUBLISHER_FILE:?Set the trusted publisher public key path}

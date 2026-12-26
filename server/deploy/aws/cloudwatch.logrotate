@@ -1,0 +1,9 @@
+/var/log/corekarma/server.log {
+    su root root
+    size 20M
+    rotate 4
+    compress
+    missingok
+    notifempty
+    copytruncate
+}

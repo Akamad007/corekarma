@@ -1,0 +1,14 @@
+{
+  "exec-opts": ["native.cgroupdriver=cgroupfs"],
+  "cdi-spec-dirs": ["/etc/compute-pool/cdi"],
+  "runtimes": {
+    "compute-pool-cpu": {
+      "path": "/usr/local/bin/compute-pool-runsc",
+      "runtimeArgs": ["--platform=systrap", "--network=none"]
+    },
+    "compute-pool-nvidia": {
+      "path": "/usr/local/bin/compute-pool-runsc",
+      "runtimeArgs": ["--platform=systrap", "--network=none", "--nvproxy"]
+    }
+  }
+}

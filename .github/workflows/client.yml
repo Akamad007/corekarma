@@ -1,0 +1,154 @@
+name: Client checks
+on: [push, pull_request]
+permissions:
+  contents: read
+defaults:
+  run:
+    working-directory: client
+
+jobs:
+  linux-dependencies:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          persist-credentials: false
+      - run: sh scripts/check-dependencies.sh --download-linux-x86_64
+  frontend:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          persist-credentials: false
+      - name: Check setup guides and feature links
+        run: python3 scripts/check_docs.py
+      - uses: ./client/.github/actions/check-frontend
+  check:
+    runs-on: ubuntu-24.04
+    env:
+      POOL_ALLOWED_PRIVATE_PEERS: 127.0.0.1
+      POOL_PEER_BIND: 127.0.0.1:0
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          persist-credentials: false
+      - name: Verify pinned transport source and reviewed patch
+        run: |
+          curl -fsS --proto '=https' https://static.crates.io/crates/iroh/iroh-1.5.0.crate -o "$RUNNER_TEMP/iroh.crate"
+          python3 scripts/verify-iroh-vendor.py "$RUNNER_TEMP/iroh.crate"
+      - run: cargo fmt --all --check
+      - run: python3 scripts/test-offline-launch.py
+      - run: python3 scripts/test-gpu-cuda.py
+      - name: Check NVIDIA admission and workload inputs without a GPU
+        run: |
+          python3 -I -B scripts/test-compute-cdi.py
+          python3 -I -B scripts/test-qualify-nvidia.py
+          python3 -I -B workloads/gpu/test_program.py
+      - run: python3 scripts/test-desktop-kit.py
+      - run: python3 scripts/test-desktop-host.py
+      - run: python3 scripts/test-desktop-credentials.py
+      - run: python3 -O -B scripts/test-docker-mcp.py
+      - run: python3 scripts/test-provider-vm.py
+      - run: python3 scripts/test-windows-vm.py
+      - run: python3 scripts/test-offline-stage.py
+      - run: python3 scripts/test-lan-mcp.py
+      - run: python3 -IB scripts/test-gpu-batch.py
+      - run: python3 scripts/test-offline-image.py
+      - run: python3 scripts/test-image-layers.py
+      - run: python3 scripts/test-save-desktop-image.py
+      - run: python3 scripts/test-cargo-path-cache.py
+      - run: python3 scripts/test-package-notices.py
+      - run: python3 scripts/test-release-manifest.py
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - run: cargo clippy --locked -p compute-client --no-default-features --lib --bin compute-cli -- -D warnings
+      - run: cargo test --locked -p compute-client --no-default-features --lib mcp::tests
+      - run: cargo test --workspace --locked
+      - name: Check documented MCP permissions against both executables
+        run: |
+          cargo build --locked -p compute-client --bins
+          python3 -B scripts/check-mcp-scopes.py
+      - run: sh scripts/test-loopback.sh
+      - name: Verify encrypted result delivery across two private NAT gateways
+        shell: bash
+        run: |
+          binary=$(cargo test --locked -p compute-client --lib --no-run --message-format=json-render-diagnostics | \
+            jq -ser 'map(select(.target.name == "compute_client" and .profile.test == true and .executable != null)) |
+              if length == 1 then first.executable else error("expected one compute-client library test executable") end')
+          sudo sh scripts/test-peer-lan-netns.sh "$binary"
+      - name: Restart a private receiver during an encrypted result transfer
+        shell: bash
+        run: |
+          binary=$(cargo test --locked -p compute-client --test peer_soak --no-run --message-format=json-render-diagnostics |
+            jq -ser 'map(select(.target.name == "peer_soak" and .profile.test == true and .executable != null)) | if length == 1 then first.executable else error("expected one peer_soak executable") end')
+          sudo sh scripts/test-peer-pair-netns.sh "$binary"
+          if ! command -v ethtool >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends ethtool
+          fi
+          sudo sh scripts/test-peer-pair-netns.sh --no-tx-offload "$binary"
+      - name: Verify on-link destination policy in isolated Linux network namespaces
+        run: |
+          cargo build --locked -p compute-client --example check-peer-topology
+          sudo env COMPUTE_POOL_DISPOSABLE=yes sh scripts/check-peer-topology.sh "$PWD/target/debug/examples/check-peer-topology"
+  containers:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          persist-credentials: false
+      - run: python3 scripts/check-build-context.py
+      - run: sh scripts/check-container.sh
+  mac-offline-disc:
+    runs-on: macos-15
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13.17"
+      - name: Verify the data disc and run the extracted offline checks
+        shell: bash
+        run: |
+          export PATH="$(brew --prefix openssl@3)/bin:$PATH"
+          python -B scripts/test-offline-image.py Export.test_desktop_checkout_match
+          disc="$RUNNER_TEMP/checks.iso"
+          expected=$(python -B scripts/check-desktop-host.py --iso "$disc")
+          cd "$RUNNER_TEMP"
+          test "$(bsdtar -tf "$disc")" = "$(printf '.\nCKHOST.ZIP')"
+          bsdtar -xOf "$disc" CKHOST.ZIP > checks.zip
+          test "$(shasum -a 256 < checks.zip | cut -d' ' -f1)" = "$expected"
+          python -B -m zipfile -e checks.zip 'Client [beta]'
+          cd 'Client [beta]'
+          cmp "$GITHUB_WORKSPACE/client/docs/desktop-checks.md" README.md
+          python -E -s -B scripts/check-desktop-host.py --bundle
+  windows-launcher:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13.17"
+      - name: Check offline desktop ZIP, DPAPI, MCP pipes, provider staging and PowerShell fixtures
+        shell: powershell
+        run: |
+          python -B scripts/test-offline-image.py Export.test_desktop_checkout_match
+          if ($LASTEXITCODE -ne 0) { throw 'Desktop checkout comparison failed.' }
+          $archive = Join-Path $env:RUNNER_TEMP 'client-host.zip'
+          $hostTests = Join-Path $env:RUNNER_TEMP 'Desktop checks'
+          $expected = python -B scripts/check-desktop-host.py --pack $archive
+          if ($LASTEXITCODE -ne 0 -or (Get-FileHash -LiteralPath $archive).Hash -ne $expected) {
+            throw 'Offline host ZIP creation failed.'
+          }
+          Expand-Archive -LiteralPath $archive -DestinationPath $hostTests
+          $guide = Get-FileHash -LiteralPath 'docs/desktop-checks.md'
+          Set-Location -LiteralPath $hostTests
+          if ((Get-FileHash -LiteralPath 'README.md').Hash -ne $guide.Hash) { throw 'Wrong test guide.' }
+          Get-Command docker -CommandType Application -ErrorAction Stop | Out-Null
+          python -E -s -B scripts/check-desktop-host.py --bundle --docker-cli
+          exit $LASTEXITCODE

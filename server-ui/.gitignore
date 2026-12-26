@@ -1,0 +1,13 @@
+/.local/
+/.serena/
+/.agents/
+/.codex/
+/.aws/
+.DS_Store
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx

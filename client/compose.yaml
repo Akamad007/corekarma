@@ -1,0 +1,35 @@
+name: compute-pool-client
+services:
+  client:
+    image: ${POOL_CLIENT_IMAGE:-compute-pool-client:local}
+    build: .
+    ports:
+      - "127.0.0.1:8787:8787/tcp"
+    volumes:
+      - peer:/state
+    tmpfs:
+      - /run/compute-client:rw,nosuid,nodev,noexec,size=1m,uid=10001,gid=10001,mode=0700
+      - /tmp:rw,nosuid,nodev,noexec,size=8m,mode=1777
+    user: "10001:10001"
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/compute-cli", "desktop-health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 128
+    mem_limit: 512m
+    cpus: 1
+    environment:
+      - POOL_NETWORK_SCOPE=private-lan
+      - POOL_PUBLIC_PEERS=deny
+      - POOL_ALLOWED_PRIVATE_PEERS
+      - POOL_DENIED_PEER_NETWORKS
+    logging:
+      driver: local
+      options: {max-size: "4m", max-file: "2", compress: "true"}
+volumes:
+  peer:

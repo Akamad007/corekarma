@@ -1,0 +1,110 @@
+name: Server checks
+on: [push, pull_request]
+permissions:
+  contents: read
+defaults:
+  run:
+    working-directory: server
+
+jobs:
+  desktop-mcp-transport:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: "3.13.17"
+      - run: python -B scripts/test-cpu-mcp.py -v
+  linux-dependencies:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          persist-credentials: false
+      - run: sh scripts/check-dependencies.sh --download-linux-x86_64
+  containers:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          persist-credentials: false
+      - name: Check setup guides and feature links
+        run: |
+          python3 scripts/check_docs.py
+          python3 scripts/test-check-docs.py
+          python3 scripts/test-release-set.py
+      - name: Check GPU MCP receipt validation without a GPU
+        run: python3 -I -B scripts/test-check-gpu-mcp.py
+      - run: python3 scripts/check-build-context.py
+      - run: python3 scripts/check-source-build-images.py
+      - name: Verify Docker checks the release source digest before compilation
+        shell: bash
+        run: |
+          set -euo pipefail
+          build=(docker buildx build --target source --output=type=cacheonly --network=none)
+          digest=$(python3 scripts/build_inputs.py)
+          "${build[@]}" --build-arg "POOL_SOURCE_SHA256=$digest" .
+          log="$RUNNER_TEMP/stale-coordinator-source.log"
+          if "${build[@]}" --progress=plain --build-arg POOL_SOURCE_SHA256=stale . >"$log" 2>&1; then
+            echo 'Build accepted an incorrect source digest' >&2
+            exit 1
+          fi
+          grep -F 'Copied coordinator build inputs differ from the requested release digest' "$log"
+      - run: sh scripts/check-container.sh
+  frontend:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          persist-credentials: false
+      - uses: ./server/.github/actions/check-frontend
+  check:
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
+        env:
+          POSTGRES_USER: pool
+          POSTGRES_PASSWORD: ephemeral-ci-password
+          POSTGRES_DB: pool
+        ports: ["5432:5432"]
+        options: --health-cmd="pg_isready -U pool" --health-interval=5s --health-timeout=3s --health-retries=20
+    env:
+      DATABASE_URL: postgresql://pool:ephemeral-ci-password@localhost:5432/pool
+      POOL_ALLOWED_PRIVATE_PEERS: 127.0.0.1
+      POOL_PEER_BIND: 127.0.0.1:0
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          persist-credentials: false
+      - run: cargo fmt --all --check
+      - run: python3 scripts/check_migrations.py
+      - run: python3 scripts/test-check-migrations.py
+      - run: python3 scripts/test-init-local.py
+      - run: python3 scripts/test-cpu-mcp.py
+      - run: python3 scripts/test-start-container.py
+      - run: python3 -B -m unittest discover -s deploy/aws
+      - run: python3 scripts/test-package-container.py
+        env:
+          COMPUTE_POOL_BUNDLE_TEST_CONTEXT: default
+      - run: python3 scripts/test-package-starter.py
+      - run: python3 scripts/test-package-notices.py
+      - run: python3 scripts/test-release-manifest.py
+      - run: python3 scripts/test-image-evidence.py
+      - run: python3 scripts/test-oci-sbom.py
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - run: cargo test --workspace --locked
+      - run: cargo test --workspace --locked -- --ignored
+      - name: Test isolated TLS PostgreSQL with non-superuser roles
+        run: |
+          cargo build --locked --bin compute-server
+          bash scripts/check-external-postgres.sh

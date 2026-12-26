@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "confidentiality": "recipient-encrypted",
+  "template": "embeddings",
+  "template_version": 1,
+  "tasks": [
+    {
+      "input_sha256": "8b72b7998fa739bdb685e07b70a129481a5aef4c06f17df7baf026d5bce163c1",
+      "parameters": {
+        "kind": "embeddings",
+        "max_tokens": 64
+      }
+    },
+    {
+      "input_sha256": "a19153e689d54c5739042f627a1bcc8934de8b45f647e8cf155c9fd5c183ddcf",
+      "parameters": {
+        "kind": "embeddings",
+        "max_tokens": 64
+      }
+    }
+  ],
+  "concurrency": 2,
+  "retries": 0,
+  "timeout_s": 180,
+  "max_start_delay_s": 120,
+  "gpu_vram_mib": 4096,
+  "resources": {
+    "cpu_millis": 1000,
+    "ram_mib": 4096,
+    "scratch_mib": 256,
+    "gpus": 1
+  },
+  "pool": "demo",
+  "isolation": "runsc-nvidia-v1",
+  "quote": {
+    "asset": "contribution",
+    "meter": "cpu+gpu-active-v2",
+    "cpu_rate": 5,
+    "gpu_rate": 120,
+    "budget": 500000,
+    "gpu_board": {
+      "board": "rtx-5070-ti-16gb",
+      "compute_unit_rate": 2,
+      "vram_gib_rate": 2
+    }
+  },
+  "max_output_bytes": 2048
+}

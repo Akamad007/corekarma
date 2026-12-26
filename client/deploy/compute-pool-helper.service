@@ -1,0 +1,21 @@
+[Unit]
+Description=CoreKarma local execution supervisor
+Requires=docker.service
+After=docker.service
+[Service]
+User=root
+Group=compute-pool
+RuntimeDirectory=compute-pool
+RuntimeDirectoryMode=0750
+# Docker pins this directory. The supervisor replaces only the socket on restart.
+RuntimeDirectoryPreserve=yes
+Environment=RUST_LOG=info
+ExecStart=/usr/local/bin/compute-agent supervisor /etc/compute-pool/host.json /run/compute-pool/worker.sock
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+UMask=0077
+[Install]
+WantedBy=multi-user.target
