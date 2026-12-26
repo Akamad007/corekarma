@@ -835,6 +835,8 @@ class NativeDockerCli(unittest.TestCase):
             for args in (["context", "create", "fixture", "--docker", "host=" + host],
                          ["context", "use", "fixture"]):
                 subprocess.run([self.docker, *args], env=env, capture_output=True, check=True, timeout=8)
+            # Native Windows PowerShell and Docker can start slowly on a cold VM.
+            launcher_timeout = 45 if os.name == "nt" else 15
             for settings in [{}, {"DOCKER_CONTEXT": "fixture"}, {"DOCKER_HOST": host}]:
                 for interpreter, script in scripts:
                     with self.subTest(interpreter=interpreter, script=script.name, settings=settings):
@@ -845,7 +847,7 @@ class NativeDockerCli(unittest.TestCase):
                         else:
                             argv = [interpreter, "-NoProfile", "-NonInteractive", "-File", str(script)]
                         result = subprocess.run(argv, env=dict(env, **settings), input=b"\r\n",
-                                                capture_output=True, timeout=15)
+                                                capture_output=True, timeout=launcher_timeout)
                         self.assertNotEqual(result.returncode, 0)
                         message = b"local docker desktop context" if os.name == "nt" else b"local docker context"
                         if interpreter == sys.executable:

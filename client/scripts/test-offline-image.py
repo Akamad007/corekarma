@@ -14,11 +14,13 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import time
 import unittest
 import zipfile
 
 from unittest.mock import patch
 from release_evidence import elf_sha256
+from release_manifest import read_file
 from kit_guides import installer_files
 from provider_kit import ROOT as PROVIDER_ROOT, header as provider_header
 from build_inputs import SOURCE_PROPERTY, build_inputs_sha256
@@ -710,6 +712,31 @@ esac
             self.assertEqual((target / name).read_bytes(), data)
         with self.assertRaisesRegex(ValueError, "new provider staging"):
             verify(candidate, digest, "amd64", target)
+
+    def test_bounded_read_rejects_a_write_with_restored_mtime(self):
+        path = self.archive
+        path.write_bytes(b"original")
+        if os.name == "nt":
+            def attempt_write(stream):
+                with self.assertRaises(PermissionError):
+                    path.write_bytes(b"modified")
+                return stream.read()
+
+            self.assertEqual(read_file(path, attempt_write), b"original")
+            self.assertEqual(path.read_bytes(), b"original")
+            return
+
+        before = path.stat()
+
+        def read_and_change(stream):
+            payload = stream.read()
+            time.sleep(0.05)
+            path.write_bytes(b"modified")
+            os.utime(path, ns=(before.st_atime_ns, before.st_mtime_ns))
+            return payload
+
+        with self.assertRaisesRegex(ValueError, "changed while reading"):
+            read_file(path, read_and_change)
 
     def test_desktop_checkout_match(self):
         """Run on each host without Docker, shell utilities or a live workload."""

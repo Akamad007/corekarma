@@ -32,15 +32,51 @@ def validate_names(names):
 
 
 def identity(info):
-    return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns
+    # Windows reports different ctime semantics for paths and open handles.
+    timestamp = (
+        getattr(info, "st_birthtime_ns", info.st_ctime_ns) if os.name == "nt" else info.st_ctime_ns
+    )
+    return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, timestamp
+
+
+def open_release_file(path, flags):
+    if os.name != "nt":
+        return os.open(path, flags | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0))
+
+    from ctypes import WinDLL, WinError, c_void_p, get_last_error, wintypes
+    from msvcrt import open_osfhandle
+
+    # Allow concurrent readers, but deny writes and deletion while verifying.
+    generic_read = 0x80000000
+    file_share_read = 0x00000001
+    open_existing = 3
+    open_reparse_point = 0x00200000
+    kernel32 = WinDLL("kernel32.dll", use_last_error=True)
+    create_file = kernel32.CreateFileW
+    create_file.argtypes = (
+        wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, wintypes.LPVOID,
+        wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE,
+    )
+    create_file.restype = wintypes.HANDLE
+    handle = create_file(
+        path, generic_read, file_share_read, None, open_existing, open_reparse_point, None
+    )
+    if handle == c_void_p(-1).value:
+        raise WinError(get_last_error())
+    try:
+        return open_osfhandle(handle, os.O_RDONLY | os.O_BINARY)
+    except OSError:
+        close_handle = kernel32.CloseHandle
+        close_handle.argtypes = (wintypes.HANDLE,)
+        close_handle(handle)
+        raise
 
 
 def read_file(path, reader):
     expected = path.lstat()
     if not stat.S_ISREG(expected.st_mode):
         raise ValueError(f"{path.name} must be a regular file")
-    flags = getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
-    with open(path, "rb", opener=lambda name, mode: os.open(name, mode | flags)) as stream:
+    with open(path, "rb", opener=open_release_file) as stream:
         opened = os.fstat(stream.fileno())
         if not stat.S_ISREG(opened.st_mode) or identity(opened) != identity(expected):
             raise ValueError(f"{path.name} changed while opening")

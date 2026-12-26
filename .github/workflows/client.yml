@@ -136,7 +136,7 @@ jobs:
       - name: Check offline desktop ZIP, DPAPI, MCP pipes, provider staging and PowerShell fixtures
         shell: powershell
         run: |
-          python -B scripts/test-offline-image.py Export.test_desktop_checkout_match
+          python -B scripts/test-offline-image.py Export.test_desktop_checkout_match Export.test_bounded_read_rejects_a_write_with_restored_mtime
           if ($LASTEXITCODE -ne 0) { throw 'Desktop checkout comparison failed.' }
           $archive = Join-Path $env:RUNNER_TEMP 'client-host.zip'
           $hostTests = Join-Path $env:RUNNER_TEMP 'Desktop checks'

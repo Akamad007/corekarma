@@ -80,23 +80,25 @@ try {
     docker @compose version 1>$null
     if ($LASTEXITCODE -ne 0) { throw 'Install Docker Desktop with the Docker Compose v2 plugin and try again.' }
     $name = "client-linux-$arch.tar.gz"
-    $archive = Join-Path 'dist/docker' $name
+    $images = [IO.Path]::Combine($PSScriptRoot, 'dist', 'docker')
+    $archive = [IO.Path]::Combine($images, $name)
     # Release kits omit both source manifests. A checkout may retain old packaging output.
     $sourceCheckout = (Test-Path -PathType Leaf 'Dockerfile') -and (Test-Path -PathType Leaf 'Cargo.toml')
     if (!$sourceCheckout) {
-        if (!(Test-Path -PathType Leaf $archive)) {
+        if (![IO.File]::Exists($archive)) {
             throw "Incomplete offline kit for ${arch}: missing $name. Extract the verified $arch or universal desktop ZIP."
         }
-        if (!(Test-Path -PathType Leaf 'dist/docker/SHA256SUMS')) {
+        $checksumFile = [IO.Path]::Combine($images, 'SHA256SUMS')
+        if (![IO.File]::Exists($checksumFile)) {
             throw 'Incomplete offline kit: missing image checksums. Extract the verified desktop ZIP again.'
         }
-        $lines = @(Get-Content 'dist/docker/SHA256SUMS' | Where-Object { ($_ -split '\s+')[1] -eq $name })
-        if ($lines.Count -ne 1 -or ($lines[0] -split '\s+')[0] -ne (Get-FileHash $archive -Algorithm SHA256).Hash) { throw 'Client image checksum mismatch.' }
-        $idsFile = "dist/docker/client-linux-$arch.ids"
-        if (!(Test-Path -PathType Leaf $idsFile)) {
+        $lines = @([IO.File]::ReadAllLines($checksumFile) | Where-Object { ($_ -split '\s+')[1] -eq $name })
+        if ($lines.Count -ne 1 -or ($lines[0] -split '\s+')[0] -ne (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash) { throw 'Client image checksum mismatch.' }
+        $idsFile = [IO.Path]::Combine($images, "client-linux-$arch.ids")
+        if (![IO.File]::Exists($idsFile)) {
             throw 'Incomplete offline kit: missing image identities. Extract the verified desktop ZIP again.'
         }
-        $expectedIds = @(Get-Content -LiteralPath $idsFile)
+        $expectedIds = [IO.File]::ReadAllLines($idsFile)
         function Find-KitImage {
             foreach ($id in $expectedIds) {
                 if ($id -cnotmatch '\Asha256:[0-9a-f]{64}\z') { continue }
