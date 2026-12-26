@@ -332,10 +332,21 @@ async fn schedule_save_rolls_back_when_the_first_occurrence_elapses() -> Result<
     run_exchange(Scenario::ScheduleSubmission).await
 }
 
-#[tokio::test]
+#[test]
 #[ignore = "uses a disposable PostgreSQL schema in DATABASE_URL"]
-async fn schedule_history_bounds_responses_and_paginates_within_the_tenant() -> Result<()> {
-    run_exchange(Scenario::ScheduleHistory).await
+fn schedule_history_bounds_responses_and_paginates_within_the_tenant() -> Result<()> {
+    // This debug fixture calls Axum handlers directly while holding the
+    // exchange state. Cron edits also parse a bundled timezone on this thread.
+    std::thread::Builder::new()
+        .stack_size(4 * 1024 * 1024)
+        .spawn(|| {
+            tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()?
+                .block_on(run_exchange(Scenario::ScheduleHistory))
+        })?
+        .join()
+        .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
 }
 
 #[tokio::test]
