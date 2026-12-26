@@ -33,3 +33,7 @@ GRANT UPDATE (expires) ON node_previous_certs TO pool_runtime;
 GRANT UPDATE (issuer) ON oidc_identities TO pool_runtime;
 GRANT UPDATE (pool) ON pool_members TO pool_runtime;
 GRANT UPDATE (id) ON transfer_grants TO pool_runtime;
+
+GRANT SELECT, INSERT, DELETE ON result_rendezvous TO pool_runtime;
+-- The expiry sweep locks rows with FOR UPDATE SKIP LOCKED.
+GRANT UPDATE (transfer) ON result_rendezvous TO pool_runtime;

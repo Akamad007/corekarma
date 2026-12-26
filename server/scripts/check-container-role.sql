@@ -40,6 +40,10 @@ BEGIN
     PERFORM 1 FROM node_previous_certs LIMIT 0 FOR UPDATE;
     PERFORM 1 FROM console_sessions LIMIT 0 FOR UPDATE;
     PERFORM 1 FROM transfer_grants LIMIT 0 FOR SHARE;
+    PERFORM 1 FROM result_rendezvous LIMIT 0 FOR UPDATE SKIP LOCKED;
+    INSERT INTO result_rendezvous(transfer,node,expires,invitation)
+        SELECT NULL::uuid,NULL::uuid,NULL::timestamptz,NULL::jsonb WHERE false;
+    DELETE FROM result_rendezvous WHERE false;
     PERFORM 1 FROM oidc_identities LIMIT 0 FOR SHARE;
     PERFORM 1 FROM cash_authorization_gate LIMIT 0 FOR SHARE;
     INSERT INTO outbox(kind,entity,data) VALUES('test.runtime',gen_random_uuid(),'{}');

@@ -61,6 +61,14 @@ compose() {
 }
 cleanup() {
   rc=$?
+  if [ "$rc" -ne 0 ]; then
+    compose ps --all >&2 || :
+    compose logs --no-color --tail 30 server migrate >&2 || :
+    failed_server=$(compose ps --all --quiet server 2>/dev/null) || failed_server=
+    if [ -n "$failed_server" ]; then
+      docker inspect --format '{{json .State.Health}}' "$failed_server" >&2 || :
+    fi
+  fi
   trap - EXIT
     if ! compose down --volumes --timeout 5 >/dev/null 2>&1; then
     echo "Could not clean up disposable project $project." >&2
