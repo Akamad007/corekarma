@@ -309,29 +309,43 @@ fi
 grep -q 'last enabled administrator' "$scratch/refusal"
 stage='console integration'
 python3 "$repo/scripts/check-container-console.py" "$scratch" "$port"
-stage='scoped metrics'
-# Exercise the restricted PostgreSQL grants over pinned HTTPS. The disposable
-# container owns the original token on tmpfs. Never pass its value in argv.
-compose exec -T server compute-server token --account "$account" --scope metrics --out /tmp/metrics.token
-docker cp "$server:/tmp/metrics.token" "$scratch/metrics.token"
+# docker cp cannot reliably read the running process's /tmp tmpfs. Use
+# the same disposable volume as the CA, outside the backed-up pki directory.
+# The CLI creates the token exclusively with mode 0600. Cleanup removes
+# both the project volume and private scratch directory on success or failure.
+stage='issuing scoped metrics token'
+metrics_path=/state/metrics.token
+compose exec -T server compute-server token --account "$account" --scope metrics --out "$metrics_path"
+stage='copying scoped metrics token'
+docker cp "$server:$metrics_path" "$scratch/metrics.token"
+stage='scraping scoped metrics over HTTPS'
 python3 -I - "$scratch" "$port" <<'PY'
 from contextlib import closing
 from http.client import HTTPSConnection
 from pathlib import Path
-import ssl, sys
+import re, ssl, sys
 root = Path(sys.argv[1])
 tls = ssl.create_default_context(cafile=root / "ca.pem")
 token = (root / "metrics.token").read_text().strip()
+if not re.fullmatch(r"[0-9a-f]{64}", token):
+    sys.exit("Invalid metrics token file")
 with closing(HTTPSConnection("localhost", int(sys.argv[2]), context=tls, timeout=6)) as client:
     client.request("GET", "/metrics", headers={"Authorization": "Bearer " + token})
     response = client.getresponse()
-    assert response.status == 200 and response.getheader("Cache-Control") == "no-store"
-    body = response.read(8193).decode()
-    assert len(body) <= 8192 and token not in body
+    if response.status != 200:
+        sys.exit(f"Metrics request returned HTTP {response.status}")
+    if response.getheader("Cache-Control") != "no-store":
+        sys.exit("Missing no-store on metrics response")
+    raw = response.read(8193)
+    if len(raw) > 8192 or token.encode() in raw:
+        sys.exit("Metrics response exceeded size or secrecy limit")
+    samples = raw.splitlines()
     for metric in ("allocations", "policy_denials_total", "payment_operations_requiring_reconciliation"):
-        assert f"compute_pool_{metric} 0\n" in body
+        if f"compute_pool_{metric} 0".encode() not in samples:
+            sys.exit(f"Expected a zero sample for {metric}")
 print("PASS scoped metrics over HTTPS with restricted database grants")
 PY
+stage='checking coordinator image size'
 running_image=$(docker inspect --format '{{.Config.Image}}' "$server")
 docker image inspect --format 'Coordinator image bytes: {{.Size}}' "$running_image"
 limit=64

@@ -37,6 +37,18 @@ launcher = module("../start-container.py")
 signing = module("test-release-manifest.py")
 
 
+class ContainerScript(unittest.TestCase):
+    def test_embedded_python_compiles(self):
+        # sh -n does not parse Python in here-documents.
+        script = Path(__file__).with_name("check-container.sh").read_text()
+        blocks = script.split("<<'PY'\n")[1:]
+        self.assertTrue(blocks)
+        for index, block in enumerate(blocks):
+            source, end, _ = block.partition("\nPY\n")
+            self.assertTrue(end)
+            compile(source, f"check-container.sh block {index}", "exec")
+
+
 class ContainerState(unittest.TestCase):
     def setUp(self):
         self.verify = module("check-container-state.py").verify
