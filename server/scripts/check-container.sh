@@ -59,9 +59,11 @@ export POOL_RECOVERY_SECONDS=180
 compose() {
   docker compose --project-name "$project" --env-file /dev/null --file "$compose_file" "$@"
 }
+stage='Compose startup'
 cleanup() {
   rc=$?
   if [ "$rc" -ne 0 ]; then
+    echo "Container check failed during $stage (exit $rc)." >&2
     compose ps --all >&2 || :
     compose logs --no-color --tail 30 server migrate >&2 || :
     failed_server=$(compose ps --all --quiet server 2>/dev/null) || failed_server=
@@ -122,11 +124,18 @@ else
     compose up -d --build --wait --wait-timeout 120
   fi
 fi
-server=$(compose ps -q server)
-database=$(compose ps -q db)
-test -n "$server"
-test -n "$database"
-test "$(docker inspect -f '{{.State.Health.Status}}' "$server")" = healthy
+stage='container discovery'
+container_id() {
+  id=$(compose ps --all --quiet "$1") || return 1
+  case "$id" in
+    ''|*[!0-9a-f]*) echo "Expected one container for $1." >&2; return 1 ;;
+  esac
+  printf '%s\n' "$id"
+}
+server=$(container_id server)
+database=$(container_id db)
+migrator=$(container_id migrate)
+stage='release identity checks'
 if [ -n "$release_name" ]; then
     pin=$(cat "$kit/.local/container/ca.sha256")
     configured_pin=$(docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$server" |
@@ -164,26 +173,15 @@ for service, pair in zip(("server", "postgres"), sys.argv[2:], strict=True):
         sys.exit(f"The running {service} container does not use its verified image ID.")
 PY
 fi
-test -z "$(docker port "$database")"
-test "$(docker network inspect --format '{{.Internal}}' "${project}_database")" = true
-test "$(docker inspect --format '{{.Config.User}} {{.HostConfig.ReadonlyRootfs}}' "$server")" = "10001:10001 true"
-test "$(docker inspect --format '{{.HostConfig.Init}}' "$server")" = true
-docker inspect --format '{{json .Mounts}}' "$server" | python3 -I -c '
-import json
-import sys
-
-mounts = {item["Destination"]: item for item in json.load(sys.stdin)}
-if "/tmp" in mounts:
-    assert mounts.pop("/tmp")["Type"] == "tmpfs"
-assert set(mounts) == {"/state", "/run/secrets/workload_publisher", "/run/secrets/runtime_password"}
-assert mounts["/state"]["Type"] == "volume"
-assert all(not item["RW"] for name, item in mounts.items() if name != "/state")
-'
-migrator=$(compose ps --all --quiet migrate)
-test "$(docker inspect --format '{{.State.Status}} {{.State.ExitCode}}' "$migrator")" = 'exited 0'
-test "$(docker inspect --format '{{.Image}}' "$migrator")" = "$(docker inspect --format '{{.Image}}' "$server")"
+stage='container isolation and migration checks'
+# Inspect structured engine state. Never log the full inspection or environment.
+internal=$(docker network inspect --format '{{json .Internal}}' "${project}_database")
+docker container inspect "$server" "$database" "$migrator" |
+  python3 -I -B "$repo/scripts/check-container-state.py" "$internal"
+stage='PostgreSQL runtime permissions'
 compose exec -T db psql -U pool_runtime -d pool -XqAt -v ON_ERROR_STOP=1 \
     < "$repo/scripts/check-container-role.sql"
+stage='CA export'
 docker cp "$server:/state/pki/ca.pem" "$scratch/ca.pem"
 if [ -n "$release_name" ]; then
   python3 -I - "$scratch/verified-ca.pem" "$scratch/ca.pem" "$pin" <<'PY'
@@ -195,6 +193,7 @@ for path in sys.argv[1:3]:
         sys.exit("The exported or running coordinator CA differs from the installation pin.")
 PY
 fi
+stage='image notices and SBOM'
 docker cp "$server:/usr/share/doc/compute-pool" "$scratch/docs"
 docker cp "$server:/usr/local/bin/compute-server" "$scratch/compute-server"
 elf_hash=$(sha256sum "$scratch/compute-server")
@@ -230,6 +229,7 @@ with tarfile.open(archive) as notices:
     frontend = repo / "crates/compute-server/src/console/generated/server-signin.license.md"
     assert notices.extractfile("frontend-LICENSES.md").read() == frontend.read_bytes()
 PY
+stage='loopback HTTPS readiness'
 address=$(compose port server 9443)
 case "$address" in 127.0.0.1:*) ;; *) exit 1 ;; esac
 port=${address##*:}
@@ -244,6 +244,7 @@ if docker exec -e POOL_TLS_HOST=wrong-name.invalid "$server" \
  echo 'The coordinator health check accepted the wrong TLS identity.' >&2
  exit 1
 fi
+stage='database outage and recovery'
 compose stop db
 if docker exec "$server" /usr/local/bin/compute-server health-check --ca /state/pki/ca.pem >/dev/null 2>&1; then
  echo 'The coordinator health check succeeded while PostgreSQL was stopped.' >&2
@@ -259,6 +260,7 @@ test "$(docker inspect -f '{{.State.Health.Status}}' "$server")" = healthy
 curl --fail --silent --show-error --max-time 5 --cacert "$scratch/ca.pem" \
   "https://localhost:$port/server-signin.js" -o "$scratch/server-signin.js"
 cmp "$scratch/server-signin.js" "$repo/crates/compute-server/src/console/generated/server-signin.js"
+stage='administrator creation and access checks'
 account=$(compose exec -T server /usr/local/bin/compute-server account --name image-check)
 python3 -I -c 'import secrets; print(secrets.token_urlsafe(24))' >"$scratch/admin-password"
 compose exec -T server compute-server console-password --account "$account" \
@@ -277,7 +279,9 @@ if compose exec -T server compute-server account-access "$account" disabled 2>"$
   exit 1
 fi
 grep -q 'last enabled administrator' "$scratch/refusal"
+stage='console integration'
 python3 "$repo/scripts/check-container-console.py" "$scratch" "$port"
+stage='scoped metrics'
 # Exercise the restricted PostgreSQL grants over pinned HTTPS. The disposable
 # container owns the original token on tmpfs. Never pass its value in argv.
 compose exec -T server compute-server token --account "$account" --scope metrics --out /tmp/metrics.token
@@ -304,10 +308,12 @@ running_image=$(docker inspect --format '{{.Config.Image}}' "$server")
 docker image inspect --format 'Coordinator image bytes: {{.Size}}' "$running_image"
 limit=64
 if [ "$runtime" = static-musl ]; then limit=32; fi
+stage='runtime footprint'
 docker export "$server" | python3 "$repo/scripts/check-runtime-footprint.py" compute-server "$limit" \
   --absent bin/sh --absent usr/bin/sh --absent usr/bin/bash --absent src \
   --absent usr/bin/apt-get --absent usr/bin/dpkg --absent usr/bin/python3 \
   --absent usr/bin/node --absent usr/local/bin/cargo --absent var/run/docker.sock
+stage='shutdown and restart'
 compose stop
 test "$(docker inspect -f '{{.State.ExitCode}} {{.State.OOMKilled}}' "$server")" = '0 false'
 if [ -n "$release_name" ]; then
@@ -328,5 +334,6 @@ python3 "$repo/scripts/check_migrations.py" --applied "$scratch/applied-migratio
 compose exec -T server compute-server pool-member "$account" restore-check
 compose exec -T server compute-server migrate --check
 compose exec -T server compute-server reconcile-credits
+stage='backup and restore'
 sh "$repo/scripts/check-container-restore.sh" "$project" "$compose_file" "$scratch"
 printf '%s\n' 'PASS private PostgreSQL, verified TLS readiness, clean coordinator shutdown, sign-in, and persisted PKI and account'

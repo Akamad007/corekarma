@@ -37,6 +37,44 @@ launcher = module("../start-container.py")
 signing = module("test-release-manifest.py")
 
 
+class ContainerState(unittest.TestCase):
+    def setUp(self):
+        self.verify = module("check-container-state.py").verify
+        self.server = {
+            "Image": "test-image",
+            "State": {"Health": {"Status": "healthy"}},
+            "Config": {"User": "10001:10001"},
+            "HostConfig": {"ReadonlyRootfs": True, "Init": True},
+            "Mounts": [
+                {"Destination": "/state", "Type": "volume"},
+                {"Destination": "/run/secrets/workload_publisher", "RW": False},
+                {"Destination": "/run/secrets/runtime_password", "RW": False},
+            ],
+        }
+        self.db = {"NetworkSettings": {"Ports": {"5432/tcp": None}}}
+        self.migrate = {"Image": "test-image", "State": {"Status": "exited", "ExitCode": 0}}
+
+    def test_unpublished_port_and_optional_tmpfs(self):
+        self.verify(self.server, self.db, self.migrate, True)
+        self.server["Mounts"].append({"Destination": "/tmp", "Type": "tmpfs"})
+        self.verify(self.server, self.db, self.migrate, True)
+
+    def test_healthy_server_still_requires_isolation_and_successful_migration(self):
+        for target, key, value, reason in [
+            (self.db["NetworkSettings"]["Ports"], "5432/tcp", [{"HostPort": "5432"}], "published"),
+            (self.server["HostConfig"], "Init", False, "init"),
+            (self.server["HostConfig"], "ReadonlyRootfs", False, "writable"),
+            (self.server["Config"], "User", "0", "UID"),
+            (self.server["Mounts"][1], "RW", True, "secret"),
+            (self.migrate["State"], "ExitCode", 1, "migration failed"),
+            (self.migrate, "Image", "other", "images differ"),
+        ]:
+            with self.subTest(key=key), patch.dict(target, {key: value}), self.assertRaisesRegex(SystemExit, reason):
+                self.verify(self.server, self.db, self.migrate, True)
+        with self.assertRaisesRegex(SystemExit, "internal"):
+            self.verify(self.server, self.db, self.migrate, False)
+
+
 class BundleTests(unittest.TestCase):
     def test_rejects_image_archive_over_full_kit_budget_before_writing(self):
         args = self.inputs()
