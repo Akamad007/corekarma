@@ -75,6 +75,54 @@ class ContainerState(unittest.TestCase):
             self.verify(self.server, self.db, self.migrate, False)
 
 
+@unittest.skipUnless(os.name == "posix", "requires a POSIX shell")
+class DatabaseRecovery(unittest.TestCase):
+    def test_outage_requires_same_process_and_live_readiness(self):
+        script = Path(__file__).with_name("check-container.sh").read_text()
+        start = script.index("stage='stopping PostgreSQL'")
+        end = script.index("stage='checking sign-in bundle after recovery'")
+        # Run only the outage block. No Docker engine, real requests or credentials.
+        shell = """
+set -eu
+server=coordinator database=postgres scratch=. port=9443
+compose() { [ "$*" = "stop db" ]; }
+container_id() { echo coordinator; }
+docker() {
+  case "$1" in
+    inspect)
+      case "$3" in
+        *StartedAt*) echo "${started_at:-initial}" ;;
+        *Health*) printf '%s\\n' healthy healthy ;;
+        *) exit 2 ;;
+      esac ;;
+    exec) return 1 ;;
+    start) [ "$2" = postgres ] || exit 2; started_at=$restart ;;
+    *) exit 2 ;;
+  esac
+}
+curl() {
+  case "$*" in
+    *http_code*) echo "$outage" ;;
+    *) [ -n "${started_at:-}" ] && echo ready ;;
+  esac
+}
+sleep() { exit 2; }
+"""
+        for outage, restart, expected in [
+            ("503", "initial", "PASS PostgreSQL outage"),
+            ("200", "initial", "Expected HTTP 503"),
+            ("503", "changed", "replaced or restarted"),
+        ]:
+            with self.subTest(outage=outage, restart=restart):
+                result = subprocess.run(
+                    ["sh", "-c", shell + script[start:end]],
+                    env={"PATH": os.defpath, "outage": outage, "restart": restart},
+                    capture_output=True, text=True, timeout=5,
+                )
+                self.assertEqual(result.returncode, int(not expected.startswith("PASS")), result.stderr)
+                self.assertIn(expected, result.stdout + result.stderr)
+
+
 class BundleTests(unittest.TestCase):
     def test_rejects_image_archive_over_full_kit_budget_before_writing(self):
         args = self.inputs()

@@ -244,19 +244,47 @@ if docker exec -e POOL_TLS_HOST=wrong-name.invalid "$server" \
  echo 'The coordinator health check accepted the wrong TLS identity.' >&2
  exit 1
 fi
-stage='database outage and recovery'
+# Exercise reconnection in the original process. A full Compose up can
+# recreate the coordinator and move its dynamically assigned HTTPS port.
+stage='stopping PostgreSQL'
+started=$(docker inspect -f '{{.State.StartedAt}}' "$server")
 compose stop db
+stage='readiness during PostgreSQL outage'
+status=$(curl --silent --show-error --max-time 6 --cacert "$scratch/ca.pem" \
+  --output /dev/null --write-out '%{http_code}' "https://localhost:$port/ready")
+if [ "$status" != 503 ]; then
+  echo "Expected HTTP 503 while PostgreSQL was stopped, got $status." >&2
+  exit 1
+fi
 if docker exec "$server" /usr/local/bin/compute-server health-check --ca /state/pki/ca.pem >/dev/null 2>&1; then
- echo 'The coordinator health check succeeded while PostgreSQL was stopped.' >&2
- exit 1
+  echo 'The coordinator health check succeeded while PostgreSQL was stopped.' >&2
+  exit 1
 fi
-if [ -n "$release_name" ]; then
- python3 "$kit/start-container.py" --bundle "$scratch/publisher.pub"
-else
- compose up -d --no-build --wait --wait-timeout 120
+stage='restarting only PostgreSQL'
+docker start "$database" >/dev/null
+stage='waiting for coordinator reconnection'
+deadline=$(( $(date +%s) + 120 ))
+while :; do
+  health=$(docker inspect -f '{{.State.Health.Status}}' "$database" "$server")
+  if [ "$health" = "$(printf 'healthy\nhealthy')" ] &&
+     body=$(curl --fail --silent --max-time 5 --cacert "$scratch/ca.pem" "https://localhost:$port/ready") &&
+     [ "$body" = ready ]; then
+    break
+  fi
+  if [ "$(date +%s)" -ge "$deadline" ]; then
+    echo "Recovery timed out. Database and server health in order: $health" >&2
+    exit 1
+  fi
+  sleep 1
+done
+stage='verifying coordinator process continuity'
+if [ "$(container_id server)" != "$server" ] ||
+   [ "$(docker inspect -f '{{.State.StartedAt}}' "$server")" != "$started" ]; then
+  echo 'The coordinator was replaced or restarted during database recovery.' >&2
+  exit 1
 fi
-test "$(compose ps -q server)" = "$server"
-test "$(docker inspect -f '{{.State.Health.Status}}' "$server")" = healthy
+echo 'PASS PostgreSQL outage returned HTTP 503 and the same coordinator recovered'
+stage='checking sign-in bundle after recovery'
 curl --fail --silent --show-error --max-time 5 --cacert "$scratch/ca.pem" \
   "https://localhost:$port/server-signin.js" -o "$scratch/server-signin.js"
 cmp "$scratch/server-signin.js" "$repo/crates/compute-server/src/console/generated/server-signin.js"
